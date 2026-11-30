@@ -75,7 +75,7 @@ test('leaderboards use unique completed match snapshots, retain archived identit
   );
   one.match.date = '2026-10-24';
   const data = {
-    players: [{ id: 'a1', name: 'Archived scorer', archived: true }],
+    players: [{ id: 'a1', name: 'Archived scorer', photo: 'data:image/webp;base64,YWJj', archived: true }],
     matches: [one.match, one.match, { ...one.match, id: 'live', status: 'live' }],
     innings: [...one.innings, ...one.innings],
     events: [...one.events, ...one.events],
@@ -89,6 +89,7 @@ test('leaderboards use unique completed match snapshots, retain archived identit
   assert.equal(a.strikeRate, 500 / 6);
   assert.equal(a.archived, true);
   assert.equal(a.name, 'Archived scorer');
+  assert.equal(a.photo, 'data:image/webp;base64,YWJj');
   assert.equal(b.legalBalls, 6);
   assert.equal(b.conceded, 6);
   assert.equal(b.economy, 6);

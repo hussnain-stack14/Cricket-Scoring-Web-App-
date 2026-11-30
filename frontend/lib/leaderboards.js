@@ -83,7 +83,7 @@ export function playerTotals(data, { teamId = '', format = '', since = '', tourn
   const ensure = (player) => {
     if (!rows.has(player.id)) {
       const identity = data.players.find((candidate) => candidate.id === player.id);
-      rows.set(player.id, { id: player.id, name: identity?.name || player.name, archived: !!identity?.archived,
+      rows.set(player.id, { id: player.id, name: identity?.name || player.name, photo: identity?.photo || null, archived: !!identity?.archived,
         matches: 0, innings: 0, runs: 0, balls: 0, dismissals: 0, fours: 0, sixes: 0, fifties: 0, hundreds: 0,
         bowlingInnings: 0, legalBalls: 0, conceded: 0, wickets: 0, dots: 0, maidens: 0, bestWickets: 0, bestRuns: null,
         teamRuns: 0, scheduledOvers: 0, formatMatches: 0 });
