@@ -563,6 +563,7 @@ export function sync(workspaceId, options = {}) {
   return job;
 }
 async function performSync(workspaceId, { signOutToken, session: knownSession } = {}) {
+  const syncStartedAt = globalThis.performance?.now?.() ?? Date.now();
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     await updateSyncMeta(workspaceId, { syncStatus: 'offline' });
     return { ok: false, status: 'offline', reason: 'offline' };
@@ -614,8 +615,12 @@ async function performSync(workspaceId, { signOutToken, session: knownSession } 
     }
 
     await updateSyncMeta(workspaceId, { syncStatus: 'syncing', lastError: null });
+    const pushStartedAt = globalThis.performance?.now?.() ?? Date.now();
     const pushResult = await pushChanges(workspaceId);
+    const pushFinishedAt = globalThis.performance?.now?.() ?? Date.now();
+    const pullStartedAt = pushFinishedAt;
     const pullResult = pushResult.error ? { merged: 0 } : await pullChanges(workspaceId);
+    const pullFinishedAt = globalThis.performance?.now?.() ?? Date.now();
     const state = await getSyncState(workspaceId);
     const status = [401, 409].includes(pushResult.httpStatus || pullResult.httpStatus)
       ? 'unauthenticated'
@@ -631,6 +636,12 @@ async function performSync(workspaceId, { signOutToken, session: knownSession } 
     await updateSyncMeta(workspaceId, {
       syncStatus: status,
       lastError: pushResult.error || pullResult.error || pushResult.rejected?.[0]?.reason || null,
+      lastSyncTiming: {
+        at: new Date().toISOString(),
+        totalMs: Math.round(pullFinishedAt - syncStartedAt),
+        pushMs: Math.round(pushFinishedAt - pushStartedAt),
+        pullMs: Math.round(pullFinishedAt - pullStartedAt),
+      },
       ...(status === 'synced'
         ? { lastSuccessfulSync: new Date().toISOString(), lastError: null }
         : {}),

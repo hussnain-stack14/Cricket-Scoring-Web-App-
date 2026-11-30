@@ -137,6 +137,14 @@ export async function inspectSync(workspaceId) {
       lastBatchSize: meta?.lastUploadBatchSize || null,
       lastHttpStatus: meta?.lastHttpStatus || null,
     },
+    timing: meta?.lastSyncTiming
+      ? {
+          at: meta.lastSyncTiming.at || null,
+          totalMs: Number.isFinite(meta.lastSyncTiming.totalMs) ? meta.lastSyncTiming.totalMs : null,
+          pushMs: Number.isFinite(meta.lastSyncTiming.pushMs) ? meta.lastSyncTiming.pushMs : null,
+          pullMs: Number.isFinite(meta.lastSyncTiming.pullMs) ? meta.lastSyncTiming.pullMs : null,
+        }
+      : null,
     cloudRevisions: {
       trackedRecords: Object.keys(meta?.revisions || {}).length,
       highestRevision: Math.max(

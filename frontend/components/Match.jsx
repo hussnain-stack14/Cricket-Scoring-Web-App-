@@ -1362,6 +1362,38 @@ export default function Match({ w, data, run, error, session }) {
   );
 }
 function Scorecard({ s, team }) {
+  const extrasTotal = Object.values(s.extras).reduce((total, value) => total + value, 0);
+  const batters = Object.values(s.batting);
+  const bowlers = Object.values(s.bowling).filter((b) => b.balls || b.runs || b.wickets);
+  return (
+    <section className="scorecard match-scorecard">
+      <header className="scorecard-innings-summary">
+        <div><span className="scorecard-kicker">{s.done ? 'Innings complete' : 'Innings in progress'}</span><h2>{team.name}</h2><p>{s.done ? 'Final innings figures' : 'Live innings figures'}</p></div>
+        <div className="scorecard-total"><strong>{s.runs}/{s.wickets}</strong><span>{overs(s.balls)} overs</span></div>
+      </header>
+      <div className="scorecard-summary-metrics"><div><span>Run rate</span><strong>{rate(s.runs, s.balls, 6)}</strong></div><div><span>Extras</span><strong>{extrasTotal}</strong></div><div><span>Status</span><strong>{s.done ? 'Complete' : 'Live'}</strong></div></div>
+      <section className="scorecard-section" aria-labelledby={`${team.id}-batting`}>
+        <div className="scorecard-section-heading"><h3 id={`${team.id}-batting`}>Batting</h3><span>{batters.filter((b) => b.played).length} batted</span></div>
+        <div className="table-wrap scorecard-table-wrap"><table><thead><tr><th>Batter</th><th>Dismissal</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>
+          {batters.map((b) => <tr key={b.id} className={b.id === s.striker && !b.out ? 'scorecard-active-player' : ''}><td>{b.name}{b.id === s.striker && !b.out && <span className="strike" aria-label="Current striker"> &#9679;</span>}</td><td className={!b.played ? 'scorecard-muted' : b.out ? '' : 'scorecard-not-out'}>{!b.played ? 'Did not bat' : b.out ? b.dismissal || 'Out' : 'Not out'}</td><td>{b.runs}</td><td>{b.balls}</td><td>{b.fours}</td><td>{b.sixes}</td><td>{rate(b.runs, b.balls, 100)}</td></tr>)}
+        </tbody></table></div>
+      </section>
+      <section className="scorecard-extras" aria-labelledby={`${team.id}-extras`}><div><h3 id={`${team.id}-extras`}>Extras</h3><span>Total <strong>{extrasTotal}</strong></span></div><dl><div><dt>Wides</dt><dd>{s.extras.wide}</dd></div><div><dt>No-balls</dt><dd>{s.extras.noBall}</dd></div><div><dt>Byes</dt><dd>{s.extras.bye}</dd></div><div><dt>Leg-byes</dt><dd>{s.extras.legBye}</dd></div></dl></section>
+      <section className="scorecard-section" aria-labelledby={`${team.id}-bowling`}>
+        <div className="scorecard-section-heading"><h3 id={`${team.id}-bowling`}>Bowling</h3><span>{bowlers.length} bowled</span></div>
+        <div className="table-wrap scorecard-table-wrap"><table><thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>ECO</th></tr></thead><tbody>
+          {bowlers.length ? bowlers.map((b) => <tr key={b.id} className={b.id === s.bowler && !s.done ? 'scorecard-active-player' : ''}><td>{b.name}</td><td>{overs(b.balls)}</td><td>{b.maidens}</td><td>{b.runs}</td><td>{b.wickets}</td><td>{rate(b.runs, b.balls, 6)}</td></tr>) : <tr><td colSpan={6} className="scorecard-empty">No bowling figures yet.</td></tr>}
+        </tbody></table></div>
+      </section>
+      <section className="scorecard-falls" aria-labelledby={`${team.id}-falls`}>
+        <div className="scorecard-section-heading"><h3 id={`${team.id}-falls`}>Fall of wickets</h3><span>{s.falls.length} wicket{s.falls.length === 1 ? '' : 's'}</span></div>
+        {s.falls.length ? <ol>{s.falls.map((f) => <li key={`${f.wickets}-${f.player}-${f.balls}`}><b>{f.wickets}</b><span>{s.batting[f.player]?.name || 'Batter'}</span><strong>{f.runs}/{f.wickets}</strong><small>{overs(f.balls)} overs</small></li>)}</ol> : <p className="scorecard-empty">No wickets yet.</p>}
+      </section>
+    </section>
+  );
+}
+
+function LegacyScorecard({ s, team }) {
   return (
     <section className="scorecard">
       <div className="row">

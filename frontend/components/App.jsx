@@ -184,6 +184,8 @@ export default function App({ screen }) {
   const updateNoticeTimer = useRef(null);
   const syncBusy = useRef(false);
   const syncRef = useRef(null);
+  const syncScheduleTimer = useRef(null);
+  const syncRequested = useRef(false);
   const validatedSession = useRef(null);
   const sessionRef = useRef(session);
   const workspaceRef = useRef(w);
@@ -193,6 +195,13 @@ export default function App({ screen }) {
   const offline = useOffline();
   const base = '/app';
   useEffect(() => () => window.clearTimeout(updateNoticeTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(syncScheduleTimer.current);
+      syncScheduleTimer.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     setError('');
     setStatus('');
@@ -457,13 +466,29 @@ export default function App({ screen }) {
     }
   }
   syncRef.current = syncNow;
+  function scheduleSync(delay = 400) {
+    if (!sessionRef.current || !workspaceRef.current) return;
+    syncRequested.current = true;
+    if (syncScheduleTimer.current) return;
+    const flush = async () => {
+      syncScheduleTimer.current = null;
+      if (syncBusy.current) {
+        syncScheduleTimer.current = window.setTimeout(flush, 250);
+        return;
+      }
+      syncRequested.current = false;
+      await syncRef.current?.();
+      if (syncRequested.current) scheduleSync(delay);
+    };
+    syncScheduleTimer.current = window.setTimeout(flush, delay);
+  }
   useEffect(() => {
     if (!loaded || !session || session.offlineCached || !w) return undefined;
     const triggerSync = () => {
       if (document.visibilityState === 'visible') syncRef.current?.();
     };
     triggerSync();
-    const interval = window.setInterval(triggerSync, 45000);
+    const interval = window.setInterval(triggerSync, screen === 'match' ? 1500 : 45000);
     window.addEventListener('online', triggerSync);
     window.addEventListener('focus', triggerSync);
     document.addEventListener('visibilitychange', triggerSync);
@@ -473,7 +498,7 @@ export default function App({ screen }) {
       window.removeEventListener('focus', triggerSync);
       document.removeEventListener('visibilitychange', triggerSync);
     };
-  }, [loaded, session?.offlineCached, session?.teamId, w?.id]);
+  }, [loaded, screen, session?.offlineCached, session?.teamId, w?.id]);
   async function run(fn, { awaitSync = false } = {}) {
     if (busy.current) return false;
     busy.current = true;
@@ -493,7 +518,7 @@ export default function App({ screen }) {
             setStatus('Sync needs attention');
             return false;
           }
-        } else void syncRef.current?.();
+        } else scheduleSync();
       }
       return value === undefined ? true : value;
     } catch (e) {
