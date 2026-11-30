@@ -50,7 +50,7 @@ export default function Profile({ data, w, run, error, session }) {
   return (
     <>
       <div className="profile-heading">
-        <Avatar name={p.name} />
+        <Avatar name={p.name} src={p.photo} />
         <h2>{p.name}</h2>
         <p>
           {p.role} · {p.battingStyle}

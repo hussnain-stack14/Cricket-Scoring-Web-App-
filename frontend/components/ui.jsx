@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ArrowRight, CircleDot } from 'lucide-react';
+import { X, ArrowRight, CircleDot, Shield } from 'lucide-react';
+import { isProfileImageDataUrl } from '../lib/profileImages';
 export function Button({ children, secondary, danger, compact, ...props }) {
   return (
     <button
@@ -35,15 +36,33 @@ export function Select({ label, options, ...props }) {
     </Field>
   );
 }
-export function Avatar({ name }) {
+function AvatarImage({ src, fallback }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? (
+    fallback
+  ) : (
+    <img className="avatar-photo" src={src} alt="" onError={() => setFailed(true)} />
+  );
+}
+export function Avatar({ name = '', src, kind = 'player', className = '' }) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
+  const fallback = kind === 'team' ? <Shield size={22} /> : initials || '?';
   return (
-    <span className="avatar">
-      {name
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((s) => s[0])
-        .join('')
-        .toUpperCase()}
+    <span
+      className={`avatar ${kind === 'team' ? 'avatar-team' : ''} ${className}`.trim()}
+      aria-hidden="true"
+    >
+      {isProfileImageDataUrl(src) ? (
+        <AvatarImage key={src} src={src} fallback={fallback} />
+      ) : (
+        fallback
+      )}
     </span>
   );
 }
@@ -118,7 +137,10 @@ export function Tabs({ items, value, onChange, id = 'tabs', label = 'Views' }) {
           tabIndex={value === item ? 0 : -1}
           className={value === item ? 'active' : ''}
           key={item}
-          onClick={() => onChange(item)}
+          onClick={(event) => {
+            onChange(item);
+            event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }}
           onKeyDown={(e) => {
             let next;
             if (e.key === 'ArrowRight') next = (index + 1) % items.length;

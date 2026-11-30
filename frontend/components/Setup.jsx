@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { createMatch, saveRecord } from '../lib/db';
 import { validateSetup } from '../lib/engine';
-import { Button, Field, Select, playerLabel } from './ui';
+import { Avatar, Button, Field, Select, playerLabel } from './ui';
 
 export default function Setup({ w, data, run, setError }) {
   const router = useRouter();
@@ -142,6 +142,12 @@ export default function Setup({ w, data, run, setError }) {
                       }))
                     }
                   />
+                  {team && (
+                    <div className="team-selection-preview">
+                      <Avatar name={team.name} src={team.logo} kind="team" />
+                      <span>{team.name}</span>
+                    </div>
+                  )}
                   <div className="team-create-row">
                     <Field
                       label={`Or create Team ${side}`}

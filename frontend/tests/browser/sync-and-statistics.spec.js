@@ -104,3 +104,48 @@ test('statistics shows compact offline-ready Top 20 controls without desktop ove
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/rankings-desktop.png', fullPage: true });
 });
+
+test('statistics categories remain reachable and selected at narrow viewport widths', async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.goto('/app/statistics/');
+
+  const categories = ['Batters', 'Bowlers', 'All-Rounders', 'Team reports'];
+  for (const width of [360, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    for (const category of categories) {
+      const tab = page.getByRole('tab', { name: category, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      const bounds = await tab.evaluate((element) => {
+        const tabRect = element.getBoundingClientRect();
+        const listRect = element.parentElement.getBoundingClientRect();
+        return {
+          left: tabRect.left,
+          right: tabRect.right,
+          listLeft: listRect.left,
+          listRight: listRect.right,
+          scrollLeft: element.parentElement.scrollLeft,
+          clientWidth: element.parentElement.clientWidth,
+          scrollWidth: element.parentElement.scrollWidth,
+          tabOffset: element.offsetLeft,
+        };
+      });
+      expect(bounds.left).toBeGreaterThanOrEqual(bounds.listLeft);
+      expect(bounds.right).toBeLessThanOrEqual(bounds.listRight);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (width <= 1023) {
+      await expect(page.locator('.bottom-nav a.selected')).toContainText('Stats');
+    } else {
+      const bounds = await page.locator('.statistics-view').evaluate((element) => {
+        const content = element.getBoundingClientRect();
+        const sidebar = document.querySelector('.desktop-sidebar').getBoundingClientRect();
+        return { left: content.left, right: content.right, sidebarRight: sidebar.right, viewport: innerWidth };
+      });
+      expect(bounds.left).toBeGreaterThanOrEqual(bounds.sidebarRight);
+      expect(bounds.right).toBeLessThanOrEqual(bounds.viewport);
+    }
+  }
+});

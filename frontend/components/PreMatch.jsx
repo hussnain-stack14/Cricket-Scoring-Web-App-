@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { addMatchPlayer, changeMatch } from '../lib/db';
 import { battingFirst, scheduledTime } from '../lib/matchLifecycle';
-import { Button, Field, Select, Sheet } from './ui';
+import { Avatar, Button, Field, Select, Sheet } from './ui';
 import MatchHeader from './MatchHeader';
 
 export default function PreMatch({ match, w, data, run, error, session }) {
@@ -76,7 +76,7 @@ export default function PreMatch({ match, w, data, run, error, session }) {
   }
   return (
     <div className="match-centre prematch-centre">
-      <MatchHeader match={match} w={w} run={run} error={error} session={session} />
+      <MatchHeader match={match} w={w} run={run} error={error} session={session} data={data} />
       {cancelled ? (
         <section className="card">
           <h3>Match cancelled</h3>
@@ -158,6 +158,12 @@ export default function PreMatch({ match, w, data, run, error, session }) {
                           })
                         }
                       >
+                        <Avatar
+                          name={team.name}
+                          src={data.teams.find((profile) => profile.id === team.id)?.logo}
+                          kind="team"
+                          className="team-avatar-small"
+                        />
                         {team.name}
                       </button>
                     ))}

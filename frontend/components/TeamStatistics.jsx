@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, Download, FileText } from 'lucide-react';
 import { compareStatistic, sortStatistics, teamStatistics } from '../lib/statistics';
 import { downloadCsv, printReport } from '../lib/reports';
-import { Button, Select } from './ui';
+import { Avatar, Button, Select } from './ui';
 
 const battingSorts = [
   ['runs', 'Most runs'],
@@ -362,7 +362,10 @@ export default function TeamStatistics({ team, data, onBack }) {
               <ArrowLeft size={17} /> Teams
             </button>
           )}
-          <h2>{team.name} statistics</h2>
+          <div className="team-statistics-heading">
+            <Avatar name={team.name} src={team.logo} kind="team" className="team-avatar-small" />
+            <h2>{team.name} statistics</h2>
+          </div>
         </div>
         <div className="actions">
           <Button secondary onClick={exportTeamReport}>

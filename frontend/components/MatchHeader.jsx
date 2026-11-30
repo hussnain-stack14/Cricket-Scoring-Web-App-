@@ -4,10 +4,10 @@ import { useRouter } from 'next/navigation';
 import { MoreHorizontal } from 'lucide-react';
 import { changeMatch, deleteMatch } from '../lib/db';
 import { matchLabel } from '../lib/matchLifecycle';
-import { Button, Field, Sheet } from './ui';
+import { Avatar, Button, Field, Sheet } from './ui';
 import ReportActions from './ReportActions';
 
-export default function MatchHeader({ match, states = [], w, run, error, session, onReopen }) {
+export default function MatchHeader({ match, states = [], w, run, error, session, onReopen, data }) {
   const router = useRouter();
   const menu = useRef(null);
   const [dialog, setDialog] = useState(null);
@@ -118,6 +118,17 @@ export default function MatchHeader({ match, states = [], w, run, error, session
         <span className={'match-status status-' + match.status}>
           {match.status === 'upcoming' ? 'Scheduled' : match.status}
         </span>
+        <div className="match-team-logos" aria-hidden="true">
+          {match.teams.map((team) => (
+            <Avatar
+              key={team.id}
+              name={team.name}
+              src={data?.teams.find((profile) => profile.id === team.id)?.logo}
+              kind="team"
+              className="team-avatar-small"
+            />
+          ))}
+        </div>
         <h2>{matchLabel(match)}</h2>
         <p>
           {match.format || 'Limited overs'} &middot; {match.rules.overs} overs &middot;{' '}

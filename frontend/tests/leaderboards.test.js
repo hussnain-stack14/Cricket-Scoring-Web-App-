@@ -319,3 +319,53 @@ test('filters and duplicate records do not create duplicate leaderboard contribu
   assert.equal(recent.runs, 12);
   assert.equal(playerTotals(data, { teamId: 'A' }).find((player) => player.id === 'a1').runs, 15);
 });
+
+test('combined filters retain only matching match statistics', () => {
+  const teams = [side('A', ['a1', 'a2']), side('B', ['b1', 'b2'])];
+  const older = completedMatch(
+    'older',
+    teams,
+    0,
+    Array.from({ length: 6 }, () => ({ bat: 1, running: 1 })),
+    Array.from({ length: 6 }, () => ({ bat: 0 })),
+  );
+  older.match.date = '2026-01-10';
+  older.match.tournamentId = 'league';
+
+  const newer = completedMatch(
+    'newer',
+    teams,
+    0,
+    [
+      { bat: 1, running: 1 },
+      ...Array.from({ length: 5 }, () => ({ bat: 2, running: 0 })),
+      { type: 'bowler', player: 'b2' },
+      ...Array.from({ length: 6 }, () => ({ bat: 2, running: 0 })),
+    ],
+    [
+      ...Array.from({ length: 6 }, () => ({ bat: 0 })),
+      { type: 'bowler', player: 'a2' },
+      ...Array.from({ length: 6 }, () => ({ bat: 0 })),
+    ],
+  );
+  newer.match.date = '2026-02-10';
+  newer.match.rules.overs = 2;
+  newer.match.tournamentId = 'cup';
+
+  const data = {
+    players: [{ id: 'a1', name: 'A one' }],
+    matches: [older.match, newer.match],
+    innings: [...older.innings, ...newer.innings],
+    events: [...older.events, ...newer.events],
+  };
+  const combined = playerTotals(data, {
+    teamId: 'A',
+    format: '2',
+    since: '2026-02-01',
+    tournament: 'cup',
+  });
+
+  assert.equal(combined.find((player) => player.id === 'a1').runs, 13);
+  assert.equal(playerTotals(data, { teamId: 'A' }).find((player) => player.id === 'a1').runs, 16);
+  assert.equal(playerTotals(data, { format: '2' }).find((player) => player.id === 'a1').runs, 13);
+});

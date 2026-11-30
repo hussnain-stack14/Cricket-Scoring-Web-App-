@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
-import { Empty, Field, Tabs } from './ui';
+import { Avatar, Empty, Field, Tabs } from './ui';
 import TeamStatistics from './TeamStatistics';
 import {
   defaultQualification,
@@ -17,7 +17,6 @@ const display = (value) =>
     : typeof value === 'number' && !Number.isInteger(value)
       ? value.toFixed(2)
       : value;
-const isOrderedPerformance = (metric) => ['battingPerformance', 'bowlingPerformance'].includes(metric);
 const primaryValue = (player, category, metric) =>
   metric === 'battingPerformance'
     ? `${player.runs} runs`
@@ -37,6 +36,30 @@ function FilterSelect({ label, options, ...props }) {
     </Field>
   );
 }
+function RankingCard({ player, category, metric, columns, label }) {
+  return (
+    <article className={'ranking-card ranking-card-' + Math.min(player.rank, 3)}>
+      <span className={'rank-badge rank-' + player.rank}>{player.rank}</span>
+      <Avatar name={player.name} src={player.photo} className="ranking-avatar" />
+      <div className="ranking-card-player">
+        <Link href={'/app/player/?id=' + player.id}>{player.name}</Link>
+        <small>{player.matches} match{player.matches === 1 ? '' : 'es'}{player.archived ? ' · Archived' : ''}</small>
+      </div>
+      <div className="ranking-card-primary">
+        <strong>{primaryValue(player, category, metric)}</strong>
+        <span>{label || 'Performance'}</span>
+      </div>
+      <dl>
+        {columns.map(([key, title]) => (
+          <div key={key}>
+            <dt title={title}>{title}</dt>
+            <dd>{display(player[key])}</dd>
+          </div>
+        ))}
+      </dl>
+    </article>
+  );
+}
 export default function Statistics({ data }) {
   const [category, setCategory] = useState('Batters'),
     [metric, setMetric] = useState('battingPerformance'),
@@ -50,9 +73,9 @@ export default function Statistics({ data }) {
   const teams = useMemo(
     () => [
       ...new Map(
-        [...data.teams, ...data.matches.flatMap((m) => m.teams)].map((t) => [
+        [...data.matches.flatMap((m) => m.teams), ...data.teams].map((t) => [
           t.id,
-          { id: t.id, name: t.name },
+          { ...t },
         ]),
       ).values(),
     ],
@@ -114,7 +137,7 @@ export default function Statistics({ data }) {
           ];
   const label = rankingMetrics[category]?.find((m) => m[0] === metric)?.[1];
   const usesQualification = category !== 'Team reports' && requiresQualification(metric);
-  const team = data.teams.find((t) => t.id === (teamId || teams[0]?.id));
+  const team = teams.find((t) => t.id === (teamId || teams[0]?.id));
   return (
     <section className="statistics-view leaderboards">
       <Tabs
@@ -201,7 +224,7 @@ export default function Statistics({ data }) {
             <div className="ranking-heading">
               <div>
                 <h2>{category === 'All-Rounders' ? 'Top All-Rounders' : `Top ${category}`}</h2>
-                <p>{label || 'Performance'}</p>
+                <p>{category === 'Batters' ? 'Batting Performance' : category === 'Bowlers' ? 'Bowling Performance' : 'Overall Performance'}</p>
               </div>
               <span>{rows.length} {usesQualification ? 'qualified players' : 'players'}</span>
             </div>
@@ -212,11 +235,12 @@ export default function Statistics({ data }) {
                 <ChevronDown size={16} aria-hidden="true" />
               </summary>
               <p className="help">
-                Rankings use completed matches and stable tie-breakers. Rate and rating tables need
-                enough appearances and relevant balls; other players remain provisional.
+                Rankings use completed, included matches and stable tie-breakers. Batting performance
+                compares runs, then average and strike rate. Bowling performance compares wickets,
+                then lower average and economy.
               </p>
-              {category === 'All-Rounders' && <p className="help">Performance rating combines the existing batting and bowling ratings. Legacy Crease points remain available as a separate method.</p>}
-              {metric === 'bowlingPerformance' && <p className="help">Bowling performance prioritizes wickets, then lower average and economy. Wicketless bowlers are compared by economy.</p>}
+              <p className="help">Rate and rating tables need enough appearances and relevant balls; other players remain provisional.</p>
+              {category === 'All-Rounders' && <p className="help">The performance rating combines the existing batting and bowling ratings. Legacy Crease points remain a separate ranking method.</p>}
             </details>
             {usesQualification && (
               <details className="ranking-qualification">
@@ -273,78 +297,8 @@ export default function Statistics({ data }) {
               </Empty>
             ) : (
               <>
-                <div className="ranking-desktop">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Rank</th>
-                        <th>Player</th>
-                        {columns.map(([key, title]) => (
-                          <th
-                            key={key}
-                            aria-sort={
-                              metric === key
-                                ? rankingMetrics[category].find((m) => m[0] === metric)?.[2] ===
-                                  'asc'
-                                  ? 'ascending'
-                                  : 'descending'
-                                : undefined
-                            }
-                          >
-                            {title}
-                            {metric === key ? ' ↕' : ''}
-                          </th>
-                        ))}
-                        {!columns.some(([k]) => k === metric) && !isOrderedPerformance(metric) && <th>{label}</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((p) => (
-                        <tr key={p.id}>
-                          <td>
-                            <span className={'rank-badge rank-' + p.rank}>{p.rank}</span>
-                          </td>
-                          <td>
-                            <Link href={'/app/player/?id=' + p.id}>{p.name}</Link>
-                            {p.archived && <small>Archived</small>}
-                          </td>
-                          {columns.map(([k]) => (
-                            <td key={k}>{display(p[k])}</td>
-                          ))}
-                          {!columns.some(([k]) => k === metric) && !isOrderedPerformance(metric) && <td>{display(p[metric])}</td>}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="ranking-mobile">
-                  {rows.map((p) => (
-                    <details key={p.id}>
-                      <summary>
-                        <span className={'rank-badge rank-' + p.rank}>{p.rank}</span>
-                        <span className="ranking-player">
-                          {p.name}
-                          <small>
-                            {category === 'Bowlers' ? p.overs + ' overs' : p.matches + ' matches'}
-                            {p.archived ? ' · Archived' : ''}
-                          </small>
-                        </span>
-                        <span className="ranking-primary">
-                          {primaryValue(p, category, metric)}
-                          <small>{label}</small>
-                        </span>
-                      </summary>
-                      <Link href={'/app/player/?id=' + p.id}>View player profile</Link>
-                      <dl>
-                        {columns.map(([k, title]) => (
-                          <div key={k}>
-                            <dt>{title}</dt>
-                            <dd>{display(p[k])}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </details>
-                  ))}
+                <div key={category} className="ranking-cards" aria-label={`${category} rankings`}>
+                  {rows.map((player) => <RankingCard key={player.id} player={player} category={category} metric={metric} columns={columns} label={label} />)}
                 </div>
               </>
             )}

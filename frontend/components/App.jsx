@@ -37,7 +37,7 @@ import {
 import { inspectMatchStates, result } from '../lib/engine';
 import { teamStatistics } from '../lib/statistics';
 import { fetchSession, getSyncState, sync } from '../lib/sync';
-import { Button, Field, Empty, Sheet } from './ui';
+import { Avatar, Button, Field, Empty, Sheet } from './ui';
 import dynamic from 'next/dynamic';
 import ScreenSkeleton from './Skeletons';
 import { upcomingMatches, matchLabel, scheduledAction } from '../lib/matchLifecycle';
@@ -669,9 +669,18 @@ export default function App({ screen }) {
           <div className="match-teams">
             {match.teams.map((team, index) => {
               const state = states[index === match.firstBat ? 0 : 1];
+              const profile = data.teams.find((item) => item.id === team.id);
               return (
                 <div className="match-team-line" key={team.id}>
-                  <strong>{team.name}</strong>
+                  <span className="match-team-identity">
+                    <Avatar
+                      name={team.name}
+                      src={profile?.logo}
+                      kind="team"
+                      className="team-avatar-small"
+                    />
+                    <strong>{team.name}</strong>
+                  </span>
                   <b>{state ? `${state.runs}/${state.wickets}` : '—'}</b>
                 </div>
               );
@@ -1099,16 +1108,24 @@ export default function App({ screen }) {
                                     key={team.id}
                                     href={`${base}/statistics/`}
                                   >
-                                    <span>
-                                      <strong>{team.name}</strong>
-                                      <small>
-                                        {stats.matches} matches · {stats.won} wins
-                                      </small>
-                                      {stats.invalidHistory > 0 && (
-                                        <small role="alert">
-                                          {stats.invalidHistory} saved match history needs review
+                                    <span className="performance-row-team">
+                                      <Avatar
+                                        name={team.name}
+                                        src={team.logo}
+                                        kind="team"
+                                        className="team-avatar-small"
+                                      />
+                                      <span>
+                                        <strong>{team.name}</strong>
+                                        <small>
+                                          {stats.matches} matches · {stats.won} wins
                                         </small>
-                                      )}
+                                        {stats.invalidHistory > 0 && (
+                                          <small role="alert">
+                                            {stats.invalidHistory} saved match history needs review
+                                          </small>
+                                        )}
+                                      </span>
                                     </span>
                                     <b>
                                       {stats.winPercentage === null

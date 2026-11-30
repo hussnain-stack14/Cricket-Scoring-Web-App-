@@ -275,6 +275,7 @@ export async function saveTeam(workspaceId, team, members) {
       await db.memberships.bulkAdd(newMemberships);
       for (const membership of newMemberships)
         await queueSyncChange(workspaceId, 'memberships', membership.id, membership);
+      return saved;
     },
   );
 }

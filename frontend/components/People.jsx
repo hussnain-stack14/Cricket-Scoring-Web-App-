@@ -4,7 +4,54 @@ import { useState } from 'react';
 import { Plus, Pencil } from 'lucide-react';
 import { deleteRecord, saveRecord, saveTeam } from '../lib/db';
 import { Avatar, Button, Empty, Field, Select, Sheet, playerLabel } from './ui';
+import { prepareProfileImage } from '../lib/profileImages';
 import TeamStatistics from './TeamStatistics';
+
+function ProfileImageControl({ kind, name, image, processing, error, onSelect, onRemove }) {
+  const isTeam = kind === 'team';
+  const label = isTeam ? 'Team logo' : 'Player picture';
+  return (
+    <div className="profile-image-field">
+      <div className="profile-image-preview">
+        <Avatar name={name || (isTeam ? 'Team' : 'Player')} src={image} kind={kind} />
+        <span>{isTeam ? 'Logo preview' : 'Picture preview'}</span>
+      </div>
+      <div className="profile-image-input">
+        <Field label={label}>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            disabled={processing}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) onSelect(file);
+            }}
+          />
+        </Field>
+        {image && (
+          <Button type="button" secondary disabled={processing} onClick={onRemove}>
+            Remove {isTeam ? 'logo' : 'picture'}
+          </Button>
+        )}
+        <p className="help">
+          JPG, PNG, or WebP up to 5 MB. Images are resized for offline use and sync.
+        </p>
+        {processing && <p role="status">Preparing image…</p>}
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function sameIds(left, right) {
+  return left.length === right.length && left.every((id) => right.includes(id));
+}
+
 export default function People({ screen, w, data, run, error, session }) {
   const base = '/app';
   const canDelete = !session || session.role === 'owner';
@@ -18,6 +65,10 @@ export default function People({ screen, w, data, run, error, session }) {
     [role, setRole] = useState(''),
     [team, setTeam] = useState(''),
     [archived, setArchived] = useState(false);
+  const [hasChanges, setHasChanges] = useState(false);
+  const [processingImage, setProcessingImage] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileImageError, setProfileImageError] = useState('');
   const rows = data[screen].filter(
     (p) =>
       !!p.archived === archived &&
@@ -43,6 +94,8 @@ export default function People({ screen, w, data, run, error, session }) {
   }
   function open(p = {}) {
     setDeleting(false);
+    setHasChanges(false);
+    setProfileImageError('');
     setEdit(
       isTeam
         ? { name: '', captain: '', keeper: '', ...p }
@@ -50,7 +103,29 @@ export default function People({ screen, w, data, run, error, session }) {
     );
     setMembers(data.memberships.filter((m) => m.teamId === p.id).map((m) => m.playerId));
   }
-  const set = (k, v) => setEdit((x) => ({ ...x, [k]: v }));
+  const set = (k, v) => {
+    setHasChanges(true);
+    setEdit((x) => ({ ...x, [k]: v }));
+  };
+  function closeEditor() {
+    if (processingImage || savingProfile) return;
+    if (hasChanges && !window.confirm('Discard your unsaved profile changes?')) return;
+    setEdit(null);
+    setDeleting(false);
+    setProfileImageError('');
+  }
+  async function selectProfileImage(file) {
+    setProfileImageError('');
+    setProcessingImage(true);
+    try {
+      const image = await prepareProfileImage(file);
+      set(isTeam ? 'logo' : 'photo', image);
+    } catch (imageError) {
+      setProfileImageError(imageError.message);
+    } finally {
+      setProcessingImage(false);
+    }
+  }
   return (
     <>
       <div className="row">
@@ -101,7 +176,11 @@ export default function People({ screen, w, data, run, error, session }) {
       <div className="list">
         {rows.map((p) => (
           <div className="person-row" key={p.id}>
-            <Avatar name={p.name} />
+            <Avatar
+              name={p.name}
+              src={isTeam ? p.logo : p.photo}
+              kind={isTeam ? 'team' : 'player'}
+            />
             <div className="grow">
               {isTeam ? (
                 <strong>{p.name}</strong>
@@ -146,7 +225,11 @@ export default function People({ screen, w, data, run, error, session }) {
                 Statistics
               </Button>
             )}
-            <button className="icon-button" aria-label={`Edit ${p.name}`} onClick={() => open(p)}>
+            <button
+              className="icon-button"
+              aria-label={`Edit ${p.name}`}
+              onClick={() => open(p)}
+            >
               <Pencil size={18} />
             </button>
           </div>
@@ -160,10 +243,7 @@ export default function People({ screen, w, data, run, error, session }) {
       {edit && (
         <Sheet
           title={`${edit.id ? 'Edit' : 'Add'} ${isTeam ? 'team' : 'player'}`}
-          close={() => {
-            setEdit(null);
-            setDeleting(false);
-          }}
+          close={closeEditor}
         >
           <>
             {error && (
@@ -211,12 +291,33 @@ export default function People({ screen, w, data, run, error, session }) {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (
-                    await run(() =>
-                      isTeam ? saveTeam(w.id, edit, members) : saveRecord(w.id, 'players', edit),
-                    )
-                  )
-                    setEdit(null);
+                  if (processingImage || savingProfile) return;
+                  setSavingProfile(true);
+                  try {
+                    const saved = await run(() => {
+                      if (!isTeam) return saveRecord(w.id, 'players', edit);
+                      const originalTeam = data.teams.find((item) => item.id === edit.id);
+                      const originalMembers = data.memberships
+                        .filter((membership) => membership.teamId === edit.id)
+                        .map((membership) => membership.playerId);
+                      const profileOnly =
+                        !!edit.id &&
+                        originalTeam &&
+                        sameIds(members, originalMembers) &&
+                        (edit.captain || '') === (originalTeam.captain || '') &&
+                        (edit.keeper || '') === (originalTeam.keeper || '');
+                      return profileOnly
+                        ? saveRecord(w.id, 'teams', edit)
+                        : saveTeam(w.id, edit, members);
+                    });
+                    if (saved) {
+                      setEdit(null);
+                      setHasChanges(false);
+                      setProfileImageError('');
+                    }
+                  } finally {
+                    setSavingProfile(false);
+                  }
                 }}
               >
                 <Field
@@ -225,6 +326,18 @@ export default function People({ screen, w, data, run, error, session }) {
                   maxLength={100}
                   value={edit.name}
                   onChange={(e) => set('name', e.target.value)}
+                />
+                <ProfileImageControl
+                  kind={isTeam ? 'team' : 'player'}
+                  name={edit.name}
+                  image={isTeam ? edit.logo : edit.photo}
+                  processing={processingImage}
+                  error={profileImageError}
+                  onSelect={selectProfileImage}
+                  onRemove={() => {
+                    set(isTeam ? 'logo' : 'photo', null);
+                    setProfileImageError('');
+                  }}
                 />
                 {isTeam ? (
                   <>
@@ -244,6 +357,7 @@ export default function People({ screen, w, data, run, error, session }) {
                                     ? [...members, p.id]
                                     : members.filter((id) => id !== p.id),
                                 );
+                                setHasChanges(true);
                                 if (!e.target.checked) {
                                   if (edit.captain === p.id) set('captain', '');
                                   if (edit.keeper === p.id) set('keeper', '');
@@ -291,14 +405,36 @@ export default function People({ screen, w, data, run, error, session }) {
                     />
                   </>
                 )}
-                <Button>Save {isTeam ? 'team' : 'player'}</Button>
+                <div className="actions">
+                  <Button disabled={savingProfile || processingImage}>
+                    {savingProfile ? 'Saving…' : `Save ${isTeam ? 'team' : 'player'}`}
+                  </Button>
+                  <Button
+                    type="button"
+                    secondary
+                    disabled={savingProfile || processingImage}
+                    onClick={closeEditor}
+                  >
+                    Cancel
+                  </Button>
+                </div>
               </form>
               {edit.id && canDelete && (
                 <>
-                  <Button secondary danger onClick={() => setDeleting('archive')}>
+                  <Button
+                    secondary
+                    danger
+                    disabled={savingProfile || processingImage}
+                    onClick={() => setDeleting('archive')}
+                  >
                     {edit.archived ? 'Restore' : 'Archive'} {isTeam ? 'team' : 'player'}
                   </Button>
-                  <Button secondary danger disabled={hasHistory} onClick={() => setDeleting(true)}>
+                  <Button
+                    secondary
+                    danger
+                    disabled={hasHistory || savingProfile || processingImage}
+                    onClick={() => setDeleting(true)}
+                  >
                     Delete {isTeam ? 'team' : 'player'}
                   </Button>
                 </>

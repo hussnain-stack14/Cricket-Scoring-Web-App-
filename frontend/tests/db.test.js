@@ -5,6 +5,7 @@ import Dexie from 'dexie';
 import {
   db,
   createWorkspace,
+  activateAccountWorkspace,
   saveRecord,
   saveTeam,
   createMatch,
@@ -126,6 +127,54 @@ test('workspace isolation, transaction rollback, revisions, undo, backup and fin
   db.close();
   await db.open();
   assert.equal((await all(w.id)).matches.length, 1);
+  await db.delete();
+});
+
+test('player and team profile edits preserve stable IDs and historical match references', async () => {
+  await db.delete();
+  await db.open();
+  const w = await activateAccountWorkspace('profile-edit-test-account', 'Profile edit test', {
+    role: 'owner',
+  });
+  const player = await saveRecord(w.id, 'players', { name: 'Before rename' });
+  const team = await saveRecord(w.id, 'teams', { name: 'Before team rename' });
+  const opponent = await saveRecord(w.id, 'teams', { name: 'Opponent' });
+  await saveTeam(w.id, team, [player.id]);
+  const match = await createMatch(w.id, {
+    teams: [
+      { ...team, squad: [player] },
+      { ...opponent, squad: [] },
+    ],
+    date: '2026-10-24',
+    firstBat: 0,
+    rules: w.rules,
+  });
+  await db.pendingChanges.clear();
+
+  await saveRecord(w.id, 'players', {
+    ...player,
+    name: 'After rename',
+    photo: 'data:image/webp;base64,YWJj',
+  });
+  await saveRecord(w.id, 'teams', {
+    ...team,
+    name: 'After team rename',
+    logo: 'data:image/webp;base64,ZGVm',
+  });
+
+  const storedPlayer = await db.players.get(player.id);
+  const storedTeam = await db.teams.get(team.id);
+  const storedMatch = await db.matches.get(match.id);
+  const pending = await db.pendingChanges.where({ workspaceId: w.id }).toArray();
+  assert.equal(storedPlayer.name, 'After rename');
+  assert.equal(storedPlayer.photo, 'data:image/webp;base64,YWJj');
+  assert.equal(storedTeam.name, 'After team rename');
+  assert.equal(storedTeam.logo, 'data:image/webp;base64,ZGVm');
+  assert.equal(storedMatch.teams[0].squad[0].id, player.id);
+  assert.equal(storedMatch.teams[0].squad[0].name, 'Before rename');
+  assert.ok(pending.some((change) => change.table === 'players' && change.recordId === player.id));
+  assert.ok(pending.some((change) => change.table === 'teams' && change.recordId === team.id));
+  db.close();
   await db.delete();
 });
 
