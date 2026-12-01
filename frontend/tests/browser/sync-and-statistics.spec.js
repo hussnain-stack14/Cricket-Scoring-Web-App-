@@ -11,7 +11,7 @@ async function rankingCardLayout(page) {
   return page.evaluate(() => {
     const categories = {
       batters: [
-        ['matches', 'Matches'],
+        ['innings', 'Innings'],
         ['runs', 'Runs'],
         ['average', 'Average'],
         ['strikeRate', 'Strike Rate'],
@@ -282,7 +282,7 @@ test('statistics categories remain reachable and selected at narrow viewport wid
       valueFontSize: width < 768 ? 11 : 12,
       cellBackground: 'rgba(0, 0, 0, 0)',
       labels: [
-        'Matches',
+        'Innings',
         'Runs',
         'Average',
         'Strike Rate',

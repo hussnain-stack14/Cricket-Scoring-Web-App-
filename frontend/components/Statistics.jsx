@@ -132,7 +132,7 @@ function RankingCard({ player, category, label, no1Days }) {
         items={
           category === 'Batters'
             ? [
-                ['matches', 'Matches', player.matches],
+                ['innings', 'Innings', player.innings],
                 ['runs', 'Runs', player.runs],
                 ['average', 'Average', player.average],
                 ['strikeRate', 'Strike Rate', player.strikeRate],
