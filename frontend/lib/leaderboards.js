@@ -83,9 +83,10 @@ export function playerTotals(data, { teamId = '', format = '', since = '', tourn
   const ensure = (player) => {
     if (!rows.has(player.id)) {
       const identity = data.players.find((candidate) => candidate.id === player.id);
-      rows.set(player.id, { id: player.id, name: identity?.name || player.name, photo: identity?.photo || null, archived: !!identity?.archived,
+      rows.set(player.id,       { id: player.id, name: identity?.name || player.name, photo: identity?.photo || null, archived: !!identity?.archived,
         matches: 0, innings: 0, runs: 0, balls: 0, dismissals: 0, fours: 0, sixes: 0, fifties: 0, hundreds: 0,
-        bowlingInnings: 0, legalBalls: 0, conceded: 0, wickets: 0, dots: 0, maidens: 0, bestWickets: 0, bestRuns: null,
+        bowlingInnings: 0, legalBalls: 0, conceded: 0, wickets: 0, dots: 0, maidens: 0,
+        threeWickets: 0, fourWickets: 0, fiveWickets: 0, bestWickets: 0, bestRuns: null,
         teamRuns: 0, scheduledOvers: 0, formatMatches: 0 });
     }
     return rows.get(player.id);
@@ -102,7 +103,7 @@ export function playerTotals(data, { teamId = '', format = '', since = '', tourn
     for (const player of stats.bowling) {
       const row = ensure(player);
       row.bowlingInnings += player.innings; row.legalBalls += player.balls; row.conceded += player.runs;
-      for (const key of ['wickets', 'dots', 'maidens']) row[key] += player[key];
+      for (const key of ['wickets', 'dots', 'maidens', 'threeWickets', 'fourWickets', 'fiveWickets']) row[key] += player[key];
       row.scheduledOvers += scheduledOvers; row.formatMatches += teamMatches.length;
       if (player.bestRuns !== null && (player.bestWickets > row.bestWickets || (player.bestWickets === row.bestWickets && (row.bestRuns === null || player.bestRuns < row.bestRuns)))) {
         row.bestWickets = player.bestWickets; row.bestRuns = player.bestRuns;

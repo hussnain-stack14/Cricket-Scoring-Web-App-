@@ -26,6 +26,7 @@ export async function GET(request) {
     .lean();
   if (leadersOnly) {
     const leaders = {};
+    const no1Days = {};
     for (const snapshot of snapshots)
       if (
         !leaders[snapshot.category] ||
@@ -35,10 +36,22 @@ export async function GET(request) {
           playerId: snapshot.playerId,
           snapshotDate: snapshot.snapshotDate,
         };
+    for (const playerId of [...new Set(snapshots.map((snapshot) => snapshot.playerId).filter(Boolean))]) {
+      no1Days[playerId] = {};
+      for (const entry of no1Legacy(snapshots, playerId))
+        no1Days[playerId][
+          entry.category === 'Batters'
+            ? 'battingPerformance'
+            : entry.category === 'Bowlers'
+              ? 'bowlingPerformance'
+              : 'allRounderRating'
+        ] = entry.totalDays > 0 ? entry.totalDays : 0;
+    }
     return NextResponse.json({
       scope: 'team',
       trackingStart: snapshots[0]?.snapshotDate || null,
       leaders,
+      no1Days,
     });
   }
   return NextResponse.json({

@@ -7,6 +7,129 @@ async function workspace(page) {
   await expect(page.getByText('Your scorebook starts here')).toBeVisible();
 }
 
+async function rankingCardLayout(page) {
+  return page.evaluate(() => {
+    const categories = {
+      batters: [
+        ['matches', 'Matches'],
+        ['runs', 'Runs'],
+        ['average', 'Average'],
+        ['strikeRate', 'Strike Rate'],
+        ['fours', 'Fours'],
+        ['sixes', 'Sixes'],
+        ['fifties', 'Fifties'],
+        ['hundreds', 'Hundreds'],
+      ],
+      bowlers: [
+        ['matches', 'Matches'],
+        ['overs', 'Overs'],
+        ['maidens', 'Maidens'],
+        ['conceded', 'Runs'],
+        ['wickets', 'Wickets'],
+        ['bowlingAverage', 'Average'],
+        ['economy', 'Economy'],
+        ['bowlingStrikeRate', 'Strike Rate'],
+        ['threeWickets', '3W'],
+        ['fourWickets', '4W'],
+        ['fiveWickets', '5W'],
+      ],
+      'all-rounders': [
+        ['matches', 'Matches'],
+        ['runs', 'Runs'],
+        ['average', 'Average'],
+        ['strikeRate', 'Strike Rate'],
+        ['fours', 'Fours'],
+        ['sixes', 'Sixes'],
+        ['fifties', 'Fifties'],
+        ['hundreds', 'Hundreds'],
+        ['overs', 'Overs'],
+        ['wickets', 'Wickets'],
+        ['bowlingAverage', 'Bowl Avg'],
+        ['economy', 'Economy'],
+      ],
+    };
+    const grid = document.createElement('div');
+    grid.className = 'ranking-cards';
+    grid.style.cssText =
+      'position:fixed;top:0;left:0;width:min(1180px,calc(100vw - 24px));visibility:hidden;pointer-events:none;z-index:-1';
+    for (const [category, items] of Object.entries(categories)) {
+      for (let rank = 1; rank <= 2; rank++) {
+        const card = document.createElement('a');
+        card.className = `ranking-card ranking-card-${rank} ranking-card-category-${category}`;
+        card.href = '/app/player/?id=sample';
+        card.setAttribute('aria-label', "View Sample Player's profile");
+        const metrics = items
+          .map(([key, label]) => `<div data-stat="${key}"><dt>${label}</dt><dd>12</dd></div>`)
+          .join('');
+        card.innerHTML = `<div class="ranking-card-header"><span class="rank-badge rank-${rank}">${rank}</span><div class="ranking-avatar"></div><div class="ranking-card-player"><span>Sample Player</span><div class="ranking-card-meta"><span>12 matches</span></div></div><div class="ranking-card-primary"><strong>209 runs</strong><span>Batting Performance</span></div></div><dl class="ranking-stat-strip ranking-stat-strip-${category}">${metrics}</dl>`;
+        grid.append(card);
+      }
+    }
+    document.body.append(grid);
+    const visibleItems = (element) =>
+      [...element.children].filter((child) => getComputedStyle(child).display !== 'none');
+    const columnCount = (element) =>
+      new Set(
+        visibleItems(element).map((child) =>
+          Math.round(child.getBoundingClientRect().left),
+        ),
+      ).size;
+    const result = {
+      cards: {
+        columns: columnCount(grid),
+        widths: [...grid.children].slice(0, 2).map((card) => card.getBoundingClientRect().width),
+        rowGap: parseFloat(getComputedStyle(grid).rowGap),
+        columnGap: parseFloat(getComputedStyle(grid).columnGap),
+        firstPlaceBackground: getComputedStyle(grid.children[0]).backgroundColor,
+        secondPlaceBackground: getComputedStyle(grid.children[1]).backgroundColor,
+        headerAligned: [...grid.children].slice(0, 2).every((card) => {
+          const identity = card.querySelector('.ranking-card-player').getBoundingClientRect();
+          const performance = card.querySelector('.ranking-card-primary').getBoundingClientRect();
+          return identity.right <= performance.left;
+        }),
+        clickableCards: [...grid.children]
+          .slice(0, 2)
+          .filter(
+            (card) =>
+              card.tagName === 'A' &&
+              card.getAttribute('href') === '/app/player/?id=sample',
+          ).length,
+      },
+      metrics: Object.fromEntries(
+        Object.entries(categories).map(([category]) => {
+          const strip = grid.querySelector(`.ranking-stat-strip-${category}`);
+          const visible = visibleItems(strip).sort((a, b) => {
+            const rectA = a.getBoundingClientRect();
+            const rectB = b.getBoundingClientRect();
+            return rectA.top - rectB.top || rectA.left - rectB.left;
+          });
+          return [
+            category,
+            {
+              columns: columnCount(strip),
+              rows: new Set(
+                visible.map((item) =>
+                  Math.round(item.getBoundingClientRect().top),
+                ),
+              ).size,
+              count: visible.length,
+              labels: visible.map((item) => item.querySelector('dt').textContent.trim()),
+              rowGap: parseFloat(getComputedStyle(strip).rowGap),
+              labelAlignment: getComputedStyle(strip.querySelector('dt')).textAlign,
+              valueAlignment: getComputedStyle(strip.querySelector('dd')).textAlign,
+              valueFontSize: parseFloat(getComputedStyle(strip.querySelector('dd')).fontSize),
+              cellBackground: getComputedStyle(visible[0]).backgroundColor,
+              fits: strip.scrollWidth <= strip.clientWidth + 1,
+            },
+          ];
+        }),
+      ),
+    };
+    grid.remove();
+    return result;
+  });
+}
+
 test('account menu toggles, closes outside and closes with Escape at mobile and desktop widths', async ({
   page,
 }) => {
@@ -92,7 +215,7 @@ test('statistics shows compact offline-ready Top 20 controls without desktop ove
   await expect(page.getByLabel('Ranking')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Top Bowlers' })).toBeVisible();
   await expect(page.getByText('Bowling Performance', { exact: true })).toBeVisible();
-  await page.setViewportSize({ width: 320, height: 820 });
+  await page.setViewportSize({ width: 390, height: 820 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('tab', { name: 'All-Rounders' }).click();
   await page.getByText('How rankings work').click();
@@ -112,7 +235,7 @@ test('statistics categories remain reachable and selected at narrow viewport wid
   await page.goto('/app/statistics/');
 
   const categories = ['Batters', 'Bowlers', 'All-Rounders', 'Team reports'];
-  for (const width of [360, 390, 430, 768, 1440]) {
+  for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 820 });
     for (const category of categories) {
       const tab = page.getByRole('tab', { name: category, exact: true });
@@ -121,11 +244,15 @@ test('statistics categories remain reachable and selected at narrow viewport wid
       const bounds = await tab.evaluate((element) => {
         const tabRect = element.getBoundingClientRect();
         const listRect = element.parentElement.getBoundingClientRect();
+        const categoryTops = [...element.parentElement.querySelectorAll('[role="tab"]')].map(
+          (item) => item.getBoundingClientRect().top,
+        );
         return {
           left: tabRect.left,
           right: tabRect.right,
           listLeft: listRect.left,
           listRight: listRect.right,
+          categoryTops,
           scrollLeft: element.parentElement.scrollLeft,
           clientWidth: element.parentElement.clientWidth,
           scrollWidth: element.parentElement.scrollWidth,
@@ -134,8 +261,76 @@ test('statistics categories remain reachable and selected at narrow viewport wid
       });
       expect(bounds.left).toBeGreaterThanOrEqual(bounds.listLeft);
       expect(bounds.right).toBeLessThanOrEqual(bounds.listRight);
+      expect(Math.max(...bounds.categoryTops) - Math.min(...bounds.categoryTops)).toBeLessThan(2);
     }
+    const cardLayout = await rankingCardLayout(page);
+    expect(cardLayout.cards.columns).toBe(width < 768 ? 1 : 2);
+    expect(Math.abs(cardLayout.cards.widths[0] - cardLayout.cards.widths[1])).toBeLessThan(1);
+    expect(cardLayout.cards.rowGap).toBe(width < 768 ? 12 : 13);
+    expect(cardLayout.cards.columnGap).toBe(width < 768 ? 12 : 13);
+    expect(cardLayout.cards.firstPlaceBackground).toBe('rgb(240, 253, 244)');
+    expect(cardLayout.cards.secondPlaceBackground).toBe('rgb(255, 255, 255)');
+    expect(cardLayout.cards.headerAligned).toBe(true);
+    expect(cardLayout.cards.clickableCards).toBe(2);
+    expect(cardLayout.metrics.batters).toMatchObject({
+      columns: 4,
+      rows: 2,
+      count: 8,
+      rowGap: 8,
+      labelAlignment: 'center',
+      valueAlignment: 'center',
+      valueFontSize: width < 768 ? 11 : 12,
+      cellBackground: 'rgba(0, 0, 0, 0)',
+      labels: [
+        'Matches',
+        'Runs',
+        'Average',
+        'Strike Rate',
+        'Fours',
+        'Sixes',
+        'Fifties',
+        'Hundreds',
+      ],
+      fits: true,
+    });
+    expect(cardLayout.metrics.bowlers).toMatchObject({
+      columns: 4,
+      rows: 2,
+      count: 8,
+      rowGap: 8,
+      labelAlignment: 'center',
+      valueAlignment: 'center',
+      valueFontSize: width < 768 ? 11 : 12,
+      cellBackground: 'rgba(0, 0, 0, 0)',
+      labels: ['Matches', 'Overs', 'Wickets', 'Economy', 'Runs', 'Average', 'Maidens', '3W'],
+      fits: true,
+    });
+    expect(cardLayout.metrics['all-rounders']).toMatchObject({
+      columns: 4,
+      rows: 2,
+      count: 8,
+      rowGap: 8,
+      labelAlignment: 'center',
+      valueAlignment: 'center',
+      valueFontSize: width < 768 ? 11 : 12,
+      cellBackground: 'rgba(0, 0, 0, 0)',
+      labels: [
+        'Matches',
+        'Runs',
+        'Average',
+        'Strike Rate',
+        'Overs',
+        'Wickets',
+        'Bowl Avg',
+        'Economy',
+      ],
+      fits: true,
+    });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const filterColumns = await page.locator('.ranking-filters').evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.split(' ').length,
+    );
+    expect(filterColumns).toBe(width < 768 ? 1 : 2);
     if (width <= 1023) {
       await expect(page.locator('.bottom-nav a.selected')).toContainText('Stats');
     } else {
@@ -147,5 +342,79 @@ test('statistics categories remain reachable and selected at narrow viewport wid
       expect(bounds.left).toBeGreaterThanOrEqual(bounds.sidebarRight);
       expect(bounds.right).toBeLessThanOrEqual(bounds.viewport);
     }
+  }
+});
+
+test('ranking cards open profiles with clear hover and pressed states', async ({ page }) => {
+  await workspace(page);
+  await page.goto('/app/statistics/');
+  await page.evaluate(() => {
+    const card = document.createElement('a');
+    card.href = '/app/player/?id=ranking-interaction';
+    card.className = 'ranking-card ranking-card-1';
+    card.setAttribute('aria-label', "View Sample Player's profile");
+    card.textContent = 'Sample Player';
+    card.style.cssText =
+      'position:fixed;top:24px;left:24px;z-index:1000;padding:20px';
+    document.body.append(card);
+  });
+
+  const card = page.getByRole('link', { name: "View Sample Player's profile" });
+  await expect(card).toHaveCSS('background-color', 'rgb(240, 253, 244)');
+  await card.hover();
+  await expect(card).toHaveCSS('text-decoration-line', 'none');
+  await expect(card).toHaveCSS('transition-duration', '0.16s, 0.16s, 0.16s');
+
+  await page.mouse.down();
+  await expect
+    .poll(() => card.evaluate((element) => getComputedStyle(element).transform))
+    .toContain('0.99');
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/app\/player\/\?id=ranking-interaction/);
+});
+
+test('player profile stat boxes center data with equal spacing', async ({ page }) => {
+  await workspace(page);
+  await page.evaluate(() => {
+    for (const kind of ['batting', 'bowling']) {
+      const grid = document.createElement('div');
+      grid.className = 'player-stat-grid';
+      grid.dataset.testProfileGrid = kind;
+      grid.style.cssText =
+        'position:fixed;top:16px;left:16px;width:min(760px,calc(100vw - 32px));z-index:1000';
+      grid.innerHTML = `
+        <article class="profile-stat-card featured"><strong>128</strong><span>Best score</span></article>
+        <article class="profile-stat-card"><strong>4/18</strong><span>Best figures</span></article>
+      `;
+      document.body.append(grid);
+    }
+  });
+
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    const layout = await page.locator('[data-test-profile-grid]').evaluateAll((grids) =>
+      grids.map((grid) => {
+        const gridStyle = getComputedStyle(grid);
+        const card = grid.querySelector('.profile-stat-card');
+        const cardStyle = getComputedStyle(card);
+        return {
+          gap: [gridStyle.rowGap, gridStyle.columnGap],
+          alignItems: cardStyle.alignItems,
+          justifyContent: cardStyle.justifyContent,
+          cardGap: cardStyle.gap,
+          padding: [cardStyle.paddingTop, cardStyle.paddingBottom],
+          textAlignment: getComputedStyle(card.querySelector('strong')).textAlign,
+        };
+      }),
+    );
+    expect(layout[0]).toEqual(layout[1]);
+    expect(layout[0]).toMatchObject({
+      gap: [width < 768 ? '8px' : '12px', width < 768 ? '8px' : '12px'],
+      alignItems: 'center',
+      justifyContent: 'center',
+      cardGap: '8px',
+      padding: width < 768 ? ['11px', '19px'] : ['16px', '24px'],
+      textAlignment: 'center',
+    });
   }
 });

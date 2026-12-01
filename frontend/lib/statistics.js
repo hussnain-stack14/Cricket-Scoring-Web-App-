@@ -29,6 +29,9 @@ const emptyBowling = (player) => ({
   maidens: 0,
   bestWickets: 0,
   bestRuns: null,
+  threeWickets: 0,
+  fourWickets: 0,
+  fiveWickets: 0,
 });
 
 function divide(numerator, denominator) {
@@ -138,6 +141,9 @@ export function teamStatistics(teamId, matches, innings, events) {
           playerStats.wickets += figures.wickets;
           playerStats.dots += figures.dots;
           playerStats.maidens += figures.maidens;
+          if (figures.wickets >= 3) playerStats.threeWickets += 1;
+          if (figures.wickets >= 4) playerStats.fourWickets += 1;
+          if (figures.wickets >= 5) playerStats.fiveWickets += 1;
           if (
             figures.wickets > playerStats.bestWickets ||
             (figures.wickets === playerStats.bestWickets &&

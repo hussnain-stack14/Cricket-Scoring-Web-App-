@@ -518,3 +518,33 @@ test('career combines totals and excludes reopened matches', () => {
   matches[1].status = 'live';
   assert.equal(career('a', matches, innings, adjusted).runs, 20);
 });
+test('career exposes batting dismissal details and bowling figures', () => {
+  const completedMatch = { ...match, id: 'runout-career', status: 'completed' };
+  const careerInnings = [{ ...inn, id: 'runout-innings', matchId: completedMatch.id }];
+  const events = [
+    {
+      ...ball({
+        wicket: { kind: 'run out', player: 'a', survivorEnd: 'nonStriker' },
+      }),
+      id: 'runout-event',
+      matchId: completedMatch.id,
+      inningsId: careerInnings[0].id,
+      seq: 1,
+    },
+  ];
+
+  const stats = career('a', [completedMatch], careerInnings, events);
+  const bowlingStats = career('x', [completedMatch], careerInnings, events);
+
+  assert.equal(stats.dismissals, 1);
+  assert.equal(stats.battingDots, 1);
+  assert.equal(stats.runOuts, 1);
+  assert.equal(stats.notOuts, 0);
+  assert.equal(stats.highest, 0);
+  assert.equal(bowlingStats.bowlingInnings, 1);
+  assert.equal(bowlingStats.dots, 1);
+  assert.equal(bowlingStats.wickets, 0);
+  assert.equal(bowlingStats.threeWickets, 0);
+  assert.equal(bowlingStats.fourWickets, 0);
+  assert.equal(bowlingStats.fiveWickets, 0);
+});

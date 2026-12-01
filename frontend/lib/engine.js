@@ -268,6 +268,7 @@ export function replay(match, inning, events, target = null) {
       (target !== null && s.runs >= target);
     s.deliveries.push({
       ...e,
+      batter: batter.id,
       bowler: bowler.id,
       chargedBowlerRuns: conceded,
       label: `${Math.floor(before / 6)}.${(before % 6) + 1}`,
@@ -349,6 +350,8 @@ export function career(playerId, matches, innings, events, format = 'all') {
     runs: 0,
     balls: 0,
     dismissals: 0,
+    battingDots: 0,
+    runOuts: 0,
     notOuts: 0,
     highest: 0,
     fours: 0,
@@ -356,9 +359,14 @@ export function career(playerId, matches, innings, events, format = 'all') {
     fifties: 0,
     hundreds: 0,
     legalBalls: 0,
+    bowlingInnings: 0,
+    dots: 0,
     conceded: 0,
     wickets: 0,
     maidens: 0,
+    threeWickets: 0,
+    fourWickets: 0,
+    fiveWickets: 0,
     bestWickets: 0,
     bestRuns: null,
     invalidMatches: 0,
@@ -386,16 +394,25 @@ export function career(playerId, matches, innings, events, format = 'all') {
         out.innings++;
         for (const key of ['runs', 'balls', 'fours', 'sixes']) out[key] += b[key];
         out.dismissals += Number(b.out);
+        out.runOuts += Number(b.dismissal === 'run out');
         out.notOuts += Number(!b.out);
         out.highest = Math.max(out.highest, b.runs);
+        for (const delivery of s.deliveries) {
+          if (delivery.batter === playerId && delivery.total === 0) out.battingDots++;
+        }
         out.fifties += Number(b.runs >= 50 && b.runs < 100);
         out.hundreds += Number(b.runs >= 100);
       }
       if (w?.bowled) {
+        out.bowlingInnings++;
         out.legalBalls += w.balls;
+        out.dots += w.dots;
         out.conceded += w.runs;
         out.wickets += w.wickets;
         out.maidens += w.maidens;
+        out.threeWickets += Number(w.wickets >= 3);
+        out.fourWickets += Number(w.wickets >= 4);
+        out.fiveWickets += Number(w.wickets >= 5);
         if (
           w.wickets > out.bestWickets ||
           (w.wickets === out.bestWickets && (out.bestRuns === null || w.runs < out.bestRuns))

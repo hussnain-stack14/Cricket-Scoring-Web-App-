@@ -1,7 +1,7 @@
 ﻿'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Info } from 'lucide-react';
+import { CalendarDays, ChevronDown, Info } from 'lucide-react';
 import { Avatar, Empty, Field, Tabs } from './ui';
 import TeamStatistics from './TeamStatistics';
 import {
@@ -11,6 +11,7 @@ import {
   rankingMetrics,
   requiresQualification,
 } from '../lib/leaderboards';
+import { teamStatistics } from '../lib/statistics';
 import { fetchWithTimeout } from '../lib/request';
 const display = (value) =>
   value === null || value === undefined
@@ -18,12 +19,6 @@ const display = (value) =>
     : typeof value === 'number' && !Number.isInteger(value)
       ? value.toFixed(2)
       : value;
-const primaryValue = (player, category, metric) =>
-  metric === 'battingPerformance'
-    ? `${player.runs} runs`
-    : metric === 'bowlingPerformance'
-      ? `${player.wickets} wickets`
-      : display(player[metric]);
 function FilterSelect({ label, options, ...props }) {
   return (
     <Field label={label}>
@@ -37,32 +32,146 @@ function FilterSelect({ label, options, ...props }) {
     </Field>
   );
 }
-function RankingCard({ player, category, metric, columns, label, currentLeader }) {
+function StatStrip({ items, className = '' }) {
   return (
-    <article className={'ranking-card ranking-card-' + Math.min(player.rank, 3)}>
-      <span className={'rank-badge rank-' + player.rank}>{player.rank}</span>
-      <Avatar name={player.name} src={player.photo} className="ranking-avatar" />
-      <div className="ranking-card-player">
-        <Link href={'/app/player/?id=' + player.id}>{player.name}</Link>
-        <small>
-          {player.matches} match{player.matches === 1 ? '' : 'es'}
-          {player.archived ? ' · Archived' : ''}
-        </small>
-        {currentLeader && <em className="ranking-current-no1">Current team No. 1</em>}
+    <dl className={`ranking-stat-strip ${className}`.trim()}>
+      {items.map(([key, label, value]) => (
+        <div key={key} data-stat={key}>
+          <dt title={label}>{label}</dt>
+          <dd>{display(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function TeamReportCard({ team, data }) {
+  const stats = teamStatistics(team.id, data.matches, data.innings, data.events);
+  return (
+    <article className="team-report-card">
+      <div className="team-report-header">
+        <Avatar name={team.name} src={team.logo} kind="team" className="team-report-avatar" />
+        <div>
+          <span className="team-report-rank">Team report</span>
+          <h2>{team.name}</h2>
+        </div>
       </div>
-      <div className="ranking-card-primary">
-        <strong>{primaryValue(player, category, metric)}</strong>
-        <span>{label || 'Performance'}</span>
-      </div>
-      <dl>
-        {columns.map(([key, title]) => (
-          <div key={key}>
-            <dt title={title}>{title}</dt>
-            <dd>{display(player[key])}</dd>
-          </div>
-        ))}
-      </dl>
+      <StatStrip
+        items={[
+          ['matches', 'Matches', stats.matches],
+          ['won', 'Won', stats.won],
+          ['lost', 'Lost', stats.lost],
+          ['tied', 'Tied', stats.tied],
+          ['runs', 'Runs', stats.runs],
+          ['wickets', 'Wickets', stats.wickets],
+          ['winRate', 'Win rate', stats.winPercentage === null ? null : `${display(stats.winPercentage)}%`],
+        ]}
+      />
     </article>
+  );
+}
+
+function RankingCard({ player, category, label, no1Days }) {
+  const no1Category =
+    category === 'Batters'
+      ? 'battingPerformance'
+      : category === 'Bowlers'
+        ? 'bowlingPerformance'
+        : 'allRounderRating';
+  const no1Value = no1Days?.[no1Category];
+  const no1Total = Number.isInteger(no1Value) && no1Value > 1 ? no1Value : null;
+  const primary =
+    category === 'Batters'
+      ? [`${display(player.runs)} runs`, 'Batting Performance']
+      : category === 'Bowlers'
+        ? [`${display(player.wickets)} wickets`, 'Bowling Performance']
+        : [`${display(player.runs)} runs`, 'Batting & bowling performance'];
+  return (
+    <Link
+      href={'/app/player/?id=' + player.id}
+      className={`ranking-card ranking-card-${Math.min(player.rank, 3)} ranking-card-category-${category.toLowerCase().replace(/[^a-z]/g, '-')}`}
+      aria-label={`View ${player.name}'s profile`}
+    >
+      <div className="ranking-card-header">
+        <span className={'rank-badge rank-' + player.rank}>{player.rank}</span>
+        <Avatar name={player.name} src={player.photo} className="ranking-avatar" />
+        <div className="ranking-card-player">
+          <span>{player.name}</span>
+          <div className="ranking-card-meta">
+            <span>
+              {display(player.matches)} match{player.matches === 1 ? '' : 'es'}
+              {player.archived ? ' · Archived' : ''}
+            </span>
+            {no1Total !== null && (
+              <span className="ranking-current-no1">
+                <CalendarDays size={11} aria-hidden="true" />
+                <span>
+                  No. 1 for {no1Total} {no1Total === 1 ? 'day' : 'days'}
+                </span>
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="ranking-card-primary">
+          {category === 'All-Rounders' ? (
+            <>
+              <strong>{display(player.runs)} <small>runs</small></strong>
+              <strong>{display(player.wickets)} <small>wickets</small></strong>
+              <span>{label || primary[1]}</span>
+            </>
+          ) : (
+            <>
+              <strong>{primary[0]}</strong>
+              <span>{label || primary[1]}</span>
+            </>
+          )}
+        </div>
+      </div>
+      <StatStrip
+        className={`ranking-stat-strip-${category.toLowerCase().replace(/[^a-z]/g, '-')}`}
+        items={
+          category === 'Batters'
+            ? [
+                ['matches', 'Matches', player.matches],
+                ['runs', 'Runs', player.runs],
+                ['average', 'Average', player.average],
+                ['strikeRate', 'Strike Rate', player.strikeRate],
+                ['fours', 'Fours', player.fours],
+                ['sixes', 'Sixes', player.sixes],
+                ['fifties', 'Fifties', player.fifties],
+                ['hundreds', 'Hundreds', player.hundreds],
+              ]
+            : category === 'Bowlers'
+              ? [
+                  ['matches', 'Matches', player.matches],
+                  ['overs', 'Overs', player.overs],
+                  ['maidens', 'Maidens', player.maidens],
+                  ['conceded', 'Runs', player.conceded],
+                  ['wickets', 'Wickets', player.wickets],
+                  ['bowlingAverage', 'Average', player.bowlingAverage],
+                  ['economy', 'Economy', player.economy],
+                  ['bowlingStrikeRate', 'Strike Rate', player.bowlingStrikeRate],
+                  ['threeWickets', '3W', player.threeWickets],
+                  ['fourWickets', '4W', player.fourWickets],
+                  ['fiveWickets', '5W', player.fiveWickets],
+                ]
+              : [
+                  ['matches', 'Matches', player.matches],
+                  ['runs', 'Runs', player.runs],
+                  ['average', 'Average', player.average],
+                  ['strikeRate', 'Strike Rate', player.strikeRate],
+                  ['fours', 'Fours', player.fours],
+                  ['sixes', 'Sixes', player.sixes],
+                  ['fifties', 'Fifties', player.fifties],
+                  ['hundreds', 'Hundreds', player.hundreds],
+                  ['overs', 'Overs', player.overs],
+                  ['wickets', 'Wickets', player.wickets],
+                  ['bowlingAverage', 'Bowl Avg', player.bowlingAverage],
+                  ['economy', 'Economy', player.economy],
+                ]
+        }
+      />
+    </Link>
   );
 }
 export default function Statistics({ data }) {
@@ -72,7 +181,7 @@ export default function Statistics({ data }) {
     [format, setFormat] = useState(''),
     [period, setPeriod] = useState(''),
     [tournament, setTournament] = useState('');
-  const [currentLeaders, setCurrentLeaders] = useState({});
+  const [no1Days, setNo1Days] = useState({});
   const [criteria, setCriteria] = useState({
     ...defaultQualification,
   });
@@ -83,8 +192,14 @@ export default function Statistics({ data }) {
         if (!response.ok) throw new Error('No ranking snapshots.');
         return response.json();
       })
-      .then((response) => active && setCurrentLeaders(response.leaders || {}))
-      .catch(() => active && setCurrentLeaders({}));
+      .then((response) => {
+        if (!active) return;
+        setNo1Days(response.no1Days || {});
+      })
+      .catch(() => {
+        if (!active) return;
+        setNo1Days({});
+      });
     return () => {
       active = false;
     };
@@ -122,35 +237,6 @@ export default function Statistics({ data }) {
         .filter((t) => typeof t === 'string' && t),
     ),
   ];
-  const columns =
-    category === 'Batters'
-      ? [
-          ['matches', 'Matches'],
-          ['runs', 'Runs'],
-          ['average', 'Average'],
-          ['strikeRate', 'SR'],
-          ['fours', '4s'],
-          ['sixes', '6s'],
-        ]
-      : category === 'Bowlers'
-        ? [
-            ['matches', 'Matches'],
-            ['overs', 'Overs'],
-            ['conceded', 'Runs conceded'],
-            ['wickets', 'Wickets'],
-            ['bowlingAverage', 'Average'],
-            ['economy', 'Economy'],
-          ]
-        : [
-            ['matches', 'Matches'],
-            ['runs', 'Runs'],
-            ['average', 'Bat avg'],
-            ['wickets', 'Wickets'],
-            ['economy', 'Economy'],
-            ['battingRating', 'Bat rating'],
-            ['bowlingRating', 'Bowl rating'],
-            ['allRounderRating', 'All-round rating'],
-          ];
   const label = rankingMetrics[category]?.find((m) => m[0] === metric)?.[1];
   const usesQualification = category !== 'Team reports' && requiresQualification(metric);
   const team = teams.find((t) => t.id === (teamId || teams[0]?.id));
@@ -222,16 +308,19 @@ export default function Statistics({ data }) {
       <div role="tabpanel" id="rankings-panel" aria-labelledby={'rankings-' + category}>
         {category === 'Team reports' ? (
           team ? (
-            <TeamStatistics
-              team={{
-                ...team,
-                squad: data.memberships
-                  .filter((m) => m.teamId === team.id)
-                  .map((m) => data.players.find((p) => p.id === m.playerId))
-                  .filter(Boolean),
-              }}
-              data={data}
-            />
+            <>
+              <TeamReportCard team={team} data={data} />
+              <TeamStatistics
+                team={{
+                  ...team,
+                  squad: data.memberships
+                    .filter((m) => m.teamId === team.id)
+                    .map((m) => data.players.find((p) => p.id === m.playerId))
+                    .filter(Boolean),
+                }}
+                data={data}
+              />
+            </>
           ) : (
             <Empty title="No team reports yet">Complete a match to see team performance.</Empty>
           )
@@ -343,10 +432,8 @@ export default function Statistics({ data }) {
                       key={player.id}
                       player={player}
                       category={category}
-                      metric={metric}
-                      columns={columns}
                       label={label}
-                      currentLeader={currentLeaders[category]?.playerId === player.id}
+                      no1Days={no1Days[player.id]}
                     />
                   ))}
                 </div>

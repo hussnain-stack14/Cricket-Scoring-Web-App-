@@ -137,7 +137,7 @@ export default function People({ screen, w, data, run, error, session }) {
     }
   }
   return (
-    <>
+    <section className="people-directory">
       <div className="row">
         <p>
           {data[screen].filter((p) => !p.archived).length} active {screen}
@@ -235,11 +235,7 @@ export default function People({ screen, w, data, run, error, session }) {
                 Statistics
               </Button>
             )}
-            <button
-              className="icon-button"
-              aria-label={`Edit ${p.name}`}
-              onClick={() => open(p)}
-            >
+            <button className="icon-button" aria-label={`Edit ${p.name}`} onClick={() => open(p)}>
               <Pencil size={18} />
             </button>
           </div>
@@ -456,6 +452,6 @@ export default function People({ screen, w, data, run, error, session }) {
           )}
         </Sheet>
       )}
-    </>
+    </section>
   );
 }
