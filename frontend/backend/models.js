@@ -142,6 +142,27 @@ const SessionRevocationSchema = new mongoose.Schema(
 );
 SessionRevocationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+// Official UTC daily No. 1 result. These records are server-managed and never synced to devices.
+const RankingSnapshotSchema = new mongoose.Schema(
+  {
+    snapshotDate: { type: String, required: true }, // YYYY-MM-DD in UTC
+    scope: { type: String, required: true, enum: ['team'] },
+    teamId: { type: String, required: true, index: true },
+    category: { type: String, required: true, enum: ['Batters', 'Bowlers', 'All-Rounders'] },
+    metric: { type: String, required: true },
+    // Null snapshots are official records that no eligible player held No. 1 that day.
+    playerId: { type: String, default: null },
+    engineVersion: { type: String, required: true },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { collection: 'rankingSnapshots' },
+);
+RankingSnapshotSchema.index(
+  { snapshotDate: 1, scope: 1, teamId: 1, category: 1 },
+  { unique: true },
+);
+RankingSnapshotSchema.index({ teamId: 1, playerId: 1, category: 1, snapshotDate: 1 });
+
 // ─── Export models (guard against re-compile in hot-reload) ──────────────────
 export const TeamAccount =
   mongoose.models.TeamAccount || mongoose.model('TeamAccount', TeamAccountSchema);
@@ -156,3 +177,6 @@ export const SyncLock = mongoose.models.SyncLock || mongoose.model('SyncLock', S
 
 export const SessionRevocation =
   mongoose.models.SessionRevocation || mongoose.model('SessionRevocation', SessionRevocationSchema);
+
+export const RankingSnapshot =
+  mongoose.models.RankingSnapshot || mongoose.model('RankingSnapshot', RankingSnapshotSchema);

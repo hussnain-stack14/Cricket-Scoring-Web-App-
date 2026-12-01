@@ -7,6 +7,7 @@ import { connectDB } from '../../../../lib/server/db';
 import { TeamMember } from '../../../../lib/server/models';
 import { getSessionOptions } from '../../../../lib/server/session';
 import { getCurrentSessionAccount } from '../../../../lib/server/accountAuth';
+import { invitationUrl } from '../../../../lib/invitationUrl';
 
 function getResend() {
   return process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
@@ -81,11 +82,26 @@ export async function POST(req) {
     return NextResponse.json({ error: 'Role must be "scorer" or "viewer".' }, { status: 400 });
   }
 
-  await connectDB();
-
   const memberId = crypto.randomUUID();
   // Plain token to share (e.g., in URL or email). We only store the hash.
   const inviteToken = crypto.randomBytes(24).toString('hex');
+  let inviteUrl;
+  try {
+    // Resolve the public origin before writing an invite that cannot be used.
+    inviteUrl = invitationUrl(req, {
+      token: inviteToken,
+      teamId: session.teamId,
+      memberId,
+    });
+  } catch {
+    return NextResponse.json(
+      { error: 'Invitation links are unavailable because the application URL is not configured.' },
+      { status: 503 },
+    );
+  }
+
+  await connectDB();
+
   const inviteTokenHash = await bcrypt.hash(inviteToken, 10);
   const inviteExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
@@ -97,8 +113,6 @@ export async function POST(req) {
     inviteTokenHash,
     inviteExpiry,
   });
-
-  const inviteUrl = `${process.env.NEXT_PUBLIC_BASE_URL}/account/join/?token=${inviteToken}&teamId=${session.teamId}&memberId=${memberId}`;
 
   // Send invite email if provided
   if (typeof email === 'string' && email.includes('@')) {

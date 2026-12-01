@@ -1,11 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, BarChart3, CircleDot, Hand, Pencil, Trophy } from 'lucide-react';
 import { career } from '../lib/engine';
 import { useRouter } from 'next/navigation';
 import { saveRecord, deleteRecord } from '../lib/db';
 import { Avatar, Select, Button, Sheet, Tabs } from './ui';
+import { fetchWithTimeout } from '../lib/request';
 
 const display = (value) => (value === null || value === undefined || value === '' ? '—' : value);
 
@@ -18,6 +19,72 @@ function StatCard({ label, value, featured = false }) {
   );
 }
 
+function No1Legacy({ legacy, trackingStart, loading, error }) {
+  return (
+    <section className="no1-legacy" aria-labelledby="no1-legacy-heading">
+      <div className="no1-legacy-heading">
+        <Trophy size={20} aria-hidden="true" />
+        <div>
+          <h2 id="no1-legacy-heading">No. 1 Legacy</h2>
+          <p>Official UTC daily snapshots · Team scope</p>
+        </div>
+      </div>
+      {loading ? (
+        <p className="help">Loading official ranking history…</p>
+      ) : error ? (
+        <p className="help">
+          No. 1 history will appear after an official daily snapshot is available.
+        </p>
+      ) : trackingStart && legacy?.length ? (
+        <div className="no1-legacy-grid">
+          {legacy.map((entry) => (
+            <article className="no1-legacy-card" key={entry.category}>
+              <strong>{entry.totalDays}</strong>
+              <span>{entry.category} No. 1 days</span>
+              <dl>
+                <div>
+                  <dt>Current streak</dt>
+                  <dd>{entry.currentStreak} days</dd>
+                </div>
+                <div>
+                  <dt>Longest reign</dt>
+                  <dd>{entry.longestStreak} days</dd>
+                </div>
+                <div>
+                  <dt>Last No. 1</dt>
+                  <dd>{entry.latestDate || '—'}</dd>
+                </div>
+              </dl>
+              {entry.periods.length > 0 && (
+                <details className="no1-legacy-periods">
+                  <summary>View reigns</summary>
+                  <ul>
+                    {entry.periods.map((period) => (
+                      <li key={period.start}>
+                        {period.start}
+                        {period.end !== period.start ? ` to ${period.end}` : ''} · {period.days} day
+                        {period.days === 1 ? '' : 's'}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p className="help">
+          Tracking begins with the first official snapshot; no earlier days are inferred.
+        </p>
+      )}
+      <p className="no1-legacy-overall">
+        Overall No. 1 is not shown because Crease keeps team workspaces private. It will be
+        introduced only with an explicit platform visibility policy.
+      </p>
+    </section>
+  );
+}
+
 export default function Profile({ data, w, run, error, session }) {
   const router = useRouter();
   const [action, setAction] = useState(null);
@@ -27,6 +94,30 @@ export default function Profile({ data, w, run, error, session }) {
   const p = data.players.find((x) => x.id === id);
   const [tab, setTab] = useState('Batting');
   const [format, setFormat] = useState('all');
+  const [legacy, setLegacy] = useState(null);
+  const [trackingStart, setTrackingStart] = useState(null);
+  const [legacyError, setLegacyError] = useState(false);
+  useEffect(() => {
+    if (!p) return undefined;
+    let active = true;
+    setLegacy(null);
+    setTrackingStart(null);
+    setLegacyError(false);
+    fetchWithTimeout(`/api/ranking-history?playerId=${encodeURIComponent(id)}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Ranking history unavailable.');
+        return response.json();
+      })
+      .then((response) => {
+        if (!active) return;
+        setLegacy(response.legacy || []);
+        setTrackingStart(response.trackingStart || null);
+      })
+      .catch(() => active && setLegacyError(true));
+    return () => {
+      active = false;
+    };
+  }, [id, p?.id]);
   if (!p)
     return (
       <div className="profile-missing">
@@ -159,6 +250,12 @@ export default function Profile({ data, w, run, error, session }) {
         <Trophy size={24} aria-hidden="true" />
         <p>{summary}</p>
       </aside>
+      <No1Legacy
+        legacy={legacy}
+        trackingStart={trackingStart}
+        loading={legacy === null && !legacyError}
+        error={legacyError}
+      />
       <p className="profile-data-note">Career totals include finalized matches only.</p>
       {stats.invalidMatches > 0 && (
         <p className="notice error" role="alert">

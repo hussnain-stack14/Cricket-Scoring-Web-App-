@@ -6729,6 +6729,7 @@ pre {
 .ranking-card-player { min-width:0; }
 .ranking-card-player a { display:block; overflow:hidden; color:var(--color-text); font-size:14px; font-weight:750; text-overflow:ellipsis; white-space:nowrap; }
 .ranking-card-player small { display:block; margin-top:3px; overflow:hidden; color:var(--color-text-muted); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.ranking-current-no1 { display:inline-block; margin-top:5px; color:#047857; font-size:10px; font-style:normal; font-weight:800; }
 .ranking-card-primary { min-width:72px; text-align:right; font-variant-numeric:tabular-nums; }
 .ranking-card-primary strong { display:block; color:var(--color-primary-text); font-size:14px; white-space:nowrap; }
 .ranking-card-primary span { display:block; margin-top:3px; overflow:hidden; color:var(--color-text-muted); font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
@@ -6808,6 +6809,23 @@ pre {
 .profile-fielding-empty p { margin:0; line-height:1.55; font-size:14px; }
 .player-profile-summary { display:flex; align-items:center; gap:12px; margin-top:18px; padding:15px 18px; border:1px solid #bbf7d0; border-radius:15px; background:#f0fdf4; color:#065f46; }
 .player-profile-summary p { margin:0; font-weight:650; }
+.no1-legacy { margin-top:18px; padding:16px; border:1px solid #d1fae5; border-radius:16px; background:#fff; }
+.no1-legacy-heading { display:flex; align-items:center; gap:10px; }
+.no1-legacy-heading > svg { color:#059669; }
+.no1-legacy-heading h2 { margin:0; color:#111827; font-size:18px; }
+.no1-legacy-heading p { margin:2px 0 0; color:#64748b; font-size:12px; }
+.no1-legacy-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:14px; }
+.no1-legacy-card { padding:13px; border:1px solid #e5e7eb; border-radius:12px; background:#f8fffb; }
+.no1-legacy-card > strong { display:block; color:#059669; font-size:25px; line-height:1; }
+.no1-legacy-card > span { display:block; margin-top:6px; color:#334155; font-size:12px; font-weight:750; }
+.no1-legacy-card dl { display:grid; gap:5px; margin:12px 0 0; }
+.no1-legacy-card dl div { display:flex; justify-content:space-between; gap:8px; font-size:11px; }
+.no1-legacy-card dt { color:#64748b; }
+.no1-legacy-card dd { margin:0; color:#0f172a; font-weight:700; text-align:right; }
+.no1-legacy-periods { margin-top:10px; border-top:1px solid #d1fae5; }
+.no1-legacy-periods summary { min-height:30px; padding:7px 0 0; color:#047857; font-size:11px; }
+.no1-legacy-periods ul { margin:5px 0 0; padding-left:16px; color:#475569; font-size:11px; line-height:1.5; }
+.no1-legacy-overall { margin:14px 0 0; color:#64748b; font-size:12px; line-height:1.45; }
 .profile-data-note { margin-top:12px; }
 .profile-missing { max-width:520px; margin:48px auto; text-align:center; }
 @media (max-width:767px) {
@@ -6822,6 +6840,11 @@ pre {
   .profile-stat-card { min-height:94px; padding:11px 6px; border-radius:13px; }
   .profile-stat-card strong { font-size:22px; }
   .profile-stat-card span { margin-top:6px; font-size:11px; }
+  .no1-legacy { padding:13px; }
+  .no1-legacy-grid { grid-template-columns:1fr; gap:8px; }
+  .no1-legacy-card dl { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .no1-legacy-card dl div { display:block; }
+  .no1-legacy-card dd { margin-top:3px; text-align:left; }
 }
 @media (max-width:370px) {
   .player-profile-hero { grid-template-columns:68px minmax(0,1fr); padding:14px; gap:11px; }

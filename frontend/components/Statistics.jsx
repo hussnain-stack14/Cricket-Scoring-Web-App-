@@ -1,6 +1,6 @@
 ﻿'use client';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
 import { Avatar, Empty, Field, Tabs } from './ui';
 import TeamStatistics from './TeamStatistics';
@@ -11,6 +11,7 @@ import {
   rankingMetrics,
   requiresQualification,
 } from '../lib/leaderboards';
+import { fetchWithTimeout } from '../lib/request';
 const display = (value) =>
   value === null || value === undefined
     ? '—'
@@ -36,14 +37,18 @@ function FilterSelect({ label, options, ...props }) {
     </Field>
   );
 }
-function RankingCard({ player, category, metric, columns, label }) {
+function RankingCard({ player, category, metric, columns, label, currentLeader }) {
   return (
     <article className={'ranking-card ranking-card-' + Math.min(player.rank, 3)}>
       <span className={'rank-badge rank-' + player.rank}>{player.rank}</span>
       <Avatar name={player.name} src={player.photo} className="ranking-avatar" />
       <div className="ranking-card-player">
         <Link href={'/app/player/?id=' + player.id}>{player.name}</Link>
-        <small>{player.matches} match{player.matches === 1 ? '' : 'es'}{player.archived ? ' · Archived' : ''}</small>
+        <small>
+          {player.matches} match{player.matches === 1 ? '' : 'es'}
+          {player.archived ? ' · Archived' : ''}
+        </small>
+        {currentLeader && <em className="ranking-current-no1">Current team No. 1</em>}
       </div>
       <div className="ranking-card-primary">
         <strong>{primaryValue(player, category, metric)}</strong>
@@ -67,16 +72,27 @@ export default function Statistics({ data }) {
     [format, setFormat] = useState(''),
     [period, setPeriod] = useState(''),
     [tournament, setTournament] = useState('');
+  const [currentLeaders, setCurrentLeaders] = useState({});
   const [criteria, setCriteria] = useState({
     ...defaultQualification,
   });
+  useEffect(() => {
+    let active = true;
+    fetchWithTimeout('/api/ranking-history?leaders=1')
+      .then(async (response) => {
+        if (!response.ok) throw new Error('No ranking snapshots.');
+        return response.json();
+      })
+      .then((response) => active && setCurrentLeaders(response.leaders || {}))
+      .catch(() => active && setCurrentLeaders({}));
+    return () => {
+      active = false;
+    };
+  }, []);
   const teams = useMemo(
     () => [
       ...new Map(
-        [...data.matches.flatMap((m) => m.teams), ...data.teams].map((t) => [
-          t.id,
-          { ...t },
-        ]),
+        [...data.matches.flatMap((m) => m.teams), ...data.teams].map((t) => [t.id, { ...t }]),
       ).values(),
     ],
     [data.teams, data.matches],
@@ -224,9 +240,17 @@ export default function Statistics({ data }) {
             <div className="ranking-heading">
               <div>
                 <h2>{category === 'All-Rounders' ? 'Top All-Rounders' : `Top ${category}`}</h2>
-                <p>{category === 'Batters' ? 'Batting Performance' : category === 'Bowlers' ? 'Bowling Performance' : 'Overall Performance'}</p>
+                <p>
+                  {category === 'Batters'
+                    ? 'Batting Performance'
+                    : category === 'Bowlers'
+                      ? 'Bowling Performance'
+                      : 'Overall Performance'}
+                </p>
               </div>
-              <span>{rows.length} {usesQualification ? 'qualified players' : 'players'}</span>
+              <span>
+                {rows.length} {usesQualification ? 'qualified players' : 'players'}
+              </span>
             </div>
             <details className="ranking-qualification ranking-explainer">
               <summary>
@@ -235,12 +259,20 @@ export default function Statistics({ data }) {
                 <ChevronDown size={16} aria-hidden="true" />
               </summary>
               <p className="help">
-                Rankings use completed, included matches and stable tie-breakers. Batting performance
-                compares runs, then average and strike rate. Bowling performance compares wickets,
-                then lower average and economy.
+                Rankings use completed, included matches and stable tie-breakers. Batting
+                performance compares runs, then average and strike rate. Bowling performance
+                compares wickets, then lower average and economy.
               </p>
-              <p className="help">Rate and rating tables need enough appearances and relevant balls; other players remain provisional.</p>
-              {category === 'All-Rounders' && <p className="help">The performance rating combines the existing batting and bowling ratings. Legacy Crease points remain a separate ranking method.</p>}
+              <p className="help">
+                Rate and rating tables need enough appearances and relevant balls; other players
+                remain provisional.
+              </p>
+              {category === 'All-Rounders' && (
+                <p className="help">
+                  The performance rating combines the existing batting and bowling ratings. Legacy
+                  Crease points remain a separate ranking method.
+                </p>
+              )}
             </details>
             {usesQualification && (
               <details className="ranking-qualification">
@@ -249,9 +281,17 @@ export default function Statistics({ data }) {
                   {Object.entries(criteria)
                     .filter(
                       ([key]) =>
-                        (category === 'Batters' && ['minBatInnings', 'minBatBalls'].includes(key)) ||
-                        (category === 'Bowlers' && ['minBowlInnings', 'minBowlBalls'].includes(key)) ||
-                        (category === 'All-Rounders' && ['minBatInnings', 'minBatBalls', 'minBowlInnings', 'minBowlBalls'].includes(key)),
+                        (category === 'Batters' &&
+                          ['minBatInnings', 'minBatBalls'].includes(key)) ||
+                        (category === 'Bowlers' &&
+                          ['minBowlInnings', 'minBowlBalls'].includes(key)) ||
+                        (category === 'All-Rounders' &&
+                          [
+                            'minBatInnings',
+                            'minBatBalls',
+                            'minBowlInnings',
+                            'minBowlBalls',
+                          ].includes(key)),
                     )
                     .map(([key, value]) => (
                       <Field
@@ -298,19 +338,38 @@ export default function Statistics({ data }) {
             ) : (
               <>
                 <div key={category} className="ranking-cards" aria-label={`${category} rankings`}>
-                  {rows.map((player) => <RankingCard key={player.id} player={player} category={category} metric={metric} columns={columns} label={label} />)}
+                  {rows.map((player) => (
+                    <RankingCard
+                      key={player.id}
+                      player={player}
+                      category={category}
+                      metric={metric}
+                      columns={columns}
+                      label={label}
+                      currentLeader={currentLeaders[category]?.playerId === player.id}
+                    />
+                  ))}
                 </div>
               </>
             )}
             {usesQualification && provisionalRows.length > 0 && (
               <details className="ranking-qualification">
                 <summary>Provisional players ({provisionalRows.length})</summary>
-                <p className="help">These players have recorded completed-match statistics but have not reached the selected participation threshold.</p>
+                <p className="help">
+                  These players have recorded completed-match statistics but have not reached the
+                  selected participation threshold.
+                </p>
                 <ul className="ranking-provisional-list">
                   {provisionalRows.map((p) => (
                     <li key={p.id}>
                       <Link href={'/app/player/?id=' + p.id}>{p.name}</Link>
-                      <span>{category === 'Batters' ? p.battingProgress : category === 'Bowlers' ? p.bowlingProgress : `${p.battingProgress}; ${p.bowlingProgress}`}</span>
+                      <span>
+                        {category === 'Batters'
+                          ? p.battingProgress
+                          : category === 'Bowlers'
+                            ? p.bowlingProgress
+                            : `${p.battingProgress}; ${p.bowlingProgress}`}
+                      </span>
                     </li>
                   ))}
                 </ul>
