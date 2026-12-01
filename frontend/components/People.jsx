@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Pencil } from 'lucide-react';
 import { deleteRecord, saveRecord, saveTeam } from '../lib/db';
 import { Avatar, Button, Empty, Field, Select, Sheet, playerLabel } from './ui';
@@ -87,6 +87,16 @@ export default function People({ screen, w, data, run, error, session }) {
     data.matches.some((m) =>
       m.teams.some((t) => (isTeam ? t.id === edit.id : t.squad.some((p) => p.id === edit.id))),
     );
+  useEffect(() => {
+    if (isTeam) return;
+    const editId = new URLSearchParams(window.location.search).get('edit');
+    const player = data.players.find((item) => item.id === editId);
+    if (!player) return;
+    open(player);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('edit');
+    window.history.replaceState(null, '', url);
+  }, [data.players, isTeam]);
   if (isTeam && statisticsTeam) {
     return (
       <TeamStatistics team={statisticsTeam} data={data} onBack={() => setStatisticsTeam(null)} />

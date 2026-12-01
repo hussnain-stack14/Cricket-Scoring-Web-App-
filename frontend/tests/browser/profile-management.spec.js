@@ -66,6 +66,17 @@ test('player and team profiles preview, replace, remove, and retain images after
     page.locator('.person-row').filter({ hasText: 'Renamed Player' }).locator('.avatar-photo'),
   ).toBeVisible();
 
+  await page.getByRole('link', { name: 'Renamed Player', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Renamed Player', exact: true })).toBeVisible();
+  await expect(page.locator('.player-profile-avatar .avatar-photo')).toBeVisible();
+  await page.getByRole('tab', { name: 'Bowling', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Bowling statistics' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Fielding', exact: true }).click();
+  await expect(page.getByText('Fielding detail is not recorded yet')).toBeVisible();
+  await page.getByRole('link', { name: 'Edit profile' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
   await page.getByRole('button', { name: 'Edit Renamed Player' }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Remove picture' }).click();
