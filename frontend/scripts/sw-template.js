@@ -51,10 +51,11 @@ self.addEventListener('message', (event) => {
 });
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never intercept or cache non-GET requests, cross-origin requests, API calls, or account auth pages
+  // Never intercept public share pages, APIs, account pages, or non-GET requests.
   if (
     event.request.method !== 'GET' ||
     url.origin !== self.location.origin ||
+    url.pathname.startsWith('/share/') ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/account/')
   ) {
