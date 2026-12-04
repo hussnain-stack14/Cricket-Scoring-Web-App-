@@ -130,6 +130,65 @@ async function rankingCardLayout(page) {
   });
 }
 
+test('empty dashboard stays compact, balanced, and usable across screen sizes', async ({
+  page,
+}) => {
+  await workspace(page);
+
+  await expect(page.locator('.dashboard-stat-card')).toHaveCount(3);
+  await expect(page.locator('.dashboard-stat-content > span')).toHaveText([
+    'Total Matches',
+    'Completed Matches',
+    'Teams',
+  ]);
+  await expect(page.locator('.dashboard-empty-state')).toHaveCount(2);
+  await expect(page.getByRole('link', { name: /Start a Match/ })).toBeVisible();
+  await expect(page.locator('.quick-actions-panel .quick-action-link')).toHaveCount(3);
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 768, height: 900 },
+    { width: 390, height: 844 },
+    { width: 320, height: 780 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const layout = await page.evaluate(() => {
+      const dashboard = document.querySelector('.dashboard-view');
+      const stats = document.querySelector('.dashboard-stat-grid');
+      const main = document.querySelector('.dashboard-main-grid');
+      const panels = [...document.querySelectorAll('.dashboard-overview-grid > .dashboard-panel')];
+      const cardWidths = [...document.querySelectorAll('.dashboard-stat-card')].map((card) =>
+        card.getBoundingClientRect().width,
+      );
+      const columns = (element) => getComputedStyle(element).gridTemplateColumns.split(' ').length;
+      return {
+        dashboardOverflow:
+          dashboard.scrollWidth - dashboard.clientWidth,
+        documentOverflow:
+          document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        statColumns: columns(stats),
+        mainColumns: columns(main),
+        panelHeights: panels.map((panel) => panel.getBoundingClientRect().height),
+        cardWidths,
+        quickActionsVisible:
+          getComputedStyle(document.querySelector('.quick-actions-panel')).display !== 'none',
+      };
+    });
+
+    expect(layout.dashboardOverflow).toBeLessThanOrEqual(1);
+    expect(layout.documentOverflow).toBeLessThanOrEqual(1);
+    expect(layout.quickActionsVisible).toBe(true);
+    expect(layout.panelHeights.every((height) => height < 180)).toBe(true);
+    expect(layout.statColumns).toBe(viewport.width <= 699 ? 1 : 3);
+    expect(layout.mainColumns).toBe(viewport.width <= 699 ? 1 : 2);
+    if (viewport.width >= 900) {
+      expect(Math.max(...layout.cardWidths) - Math.min(...layout.cardWidths)).toBeLessThanOrEqual(
+        1,
+      );
+    }
+  }
+});
+
 test('account menu toggles, closes outside and closes with Escape at mobile and desktop widths', async ({
   page,
 }) => {
@@ -159,6 +218,78 @@ test('account menu toggles, closes outside and closes with Escape at mobile and 
       true,
     );
   }
+});
+
+test('signed-in profile dropdown keeps only essential account actions and hides healthy sync status', async ({
+  page,
+}) => {
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        authenticated: true,
+        teamId: 'CRS-123456',
+        workspaceKey: 'CRS-123456',
+        teamName: 'Demo Team',
+        memberId: 'owner-member',
+        role: 'owner',
+      }),
+    }),
+  );
+  await page.route('**/api/sync/push', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ applied: [], rejected: [], pushedAt: new Date().toISOString() }),
+    }),
+  );
+  await page.route('**/api/sync/pull**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [], pulledAt: new Date().toISOString(), hasMore: false }),
+    }),
+  );
+  await page.goto('/app/');
+  const menuButton = page.getByRole('button', { name: 'Open account and more options' });
+  await expect(menuButton).toBeVisible();
+  await menuButton.click();
+
+  const panel = page.locator('.account-more-panel');
+  await expect(panel.locator('.team-account-identity strong')).toHaveText('Demo Team');
+  await expect(panel.locator('.team-account-identity small')).toHaveText('CRS-123456 · Owner');
+  await expect(panel.getByRole('link', { name: 'My Profile', exact: true })).toHaveAttribute(
+    'href',
+    '/account/settings/',
+  );
+  await expect(panel.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute(
+    'href',
+    '/app/more/',
+  );
+  await expect(panel.getByRole('button', { name: 'Sign Out', exact: true })).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Account Settings', exact: true })).toHaveCount(0);
+  await expect(panel.getByRole('link', { name: 'Security', exact: true })).toHaveCount(0);
+  await expect(panel.locator('.sync-status-bar')).toHaveCount(0);
+  await expect(panel.locator('.account-menu-actions > *')).toHaveCount(3);
+
+  for (const width of [320, 375, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    const bounds = await panel.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, viewport: innerWidth };
+    });
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(bounds.viewport);
+  }
+
+  await panel.getByRole('link', { name: 'My Profile', exact: true }).click();
+  await expect(page).toHaveURL(/\/account\/settings\/$/);
+  await page.goto('/app/');
+  await page.getByRole('button', { name: 'Open account and more options' }).click();
+  await page.locator('.account-more-panel').getByRole('link', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(/\/app\/more\/$/);
+  await expect(page.locator('.settings-category-list')).toBeVisible();
 });
 
 test('offline and installation settings remain readable and contained across viewport sizes', async ({

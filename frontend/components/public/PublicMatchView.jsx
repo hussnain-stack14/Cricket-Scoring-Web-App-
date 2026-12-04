@@ -123,6 +123,12 @@ function Scorecard({ scorecard }) {
   if (!scorecard) return <p className="public-muted">The final scorecard is not available yet.</p>;
   return (
     <div className="public-scorecard-list">
+      {scorecard.toss && <p className="public-scorecard-meta">Toss: {scorecard.toss}</p>}
+      {scorecard.playerOfTheMatch && (
+        <p className="public-scorecard-meta">
+          Player of the match: <strong>{scorecard.playerOfTheMatch}</strong>
+        </p>
+      )}
       {scorecard.innings.map((inning, index) => (
         <section className="public-scorecard-innings" key={`${inning.team}-${index}`}>
           <div className="public-scorecard-title">
@@ -183,7 +189,10 @@ function Scorecard({ scorecard }) {
           </p>
           {inning.falls.length > 0 && (
             <p className="public-extras">
-              Fall of wickets: {inning.falls.map((fall) => fall.score).join(', ')}
+              Fall of wickets:{' '}
+              {inning.falls
+                .map((fall) => `${fall.score} (${fall.batter}, ${fall.overs} overs)`)
+                .join(', ')}
             </p>
           )}
         </section>
@@ -198,6 +207,7 @@ export default function PublicMatchView({ token, initialMatch }) {
   const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
+    if (match.match.status !== 'live') return undefined;
     let active = true;
     let timer;
     let failures = 0;
@@ -222,6 +232,7 @@ export default function PublicMatchView({ token, initialMatch }) {
         setMatch(latest);
         setConnection('connected');
         failures = 0;
+        if (latest.match.status !== 'live') return;
       } catch {
         if (!active || controller.signal.aborted) return;
         failures += 1;
@@ -239,7 +250,7 @@ export default function PublicMatchView({ token, initialMatch }) {
       window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [token]);
+  }, [match.match.status, token]);
 
   if (unavailable)
     return (

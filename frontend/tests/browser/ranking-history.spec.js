@@ -3,36 +3,7 @@ import { test, expect } from '@playwright/test';
 test('player profile shows private No. 1 totals, streak, first date, and monthly history', async ({
   page,
 }) => {
-  let history = {
-    scope: 'team',
-    trackingStart: '2026-11-01',
-    legacy: [
-      {
-        category: 'Batters',
-        totalDays: 5,
-        currentStreak: 2,
-        firstDate: '2026-11-29',
-        monthlyHistory: [
-          { month: '2026-11', days: 2 },
-          { month: '2026-12', days: 3 },
-        ],
-      },
-      {
-        category: 'Bowlers',
-        totalDays: 0,
-        currentStreak: 0,
-        firstDate: null,
-        monthlyHistory: [],
-      },
-      {
-        category: 'All-Rounders',
-        totalDays: 0,
-        currentStreak: 0,
-        firstDate: null,
-        monthlyHistory: [],
-      },
-    ],
-  };
+  let history = { scope: 'team', trackingStart: null, totalDays: 0, legacy: [] };
   await page.route('**/api/ranking-history**', (route) =>
     route.fulfill({
       status: 200,
@@ -48,11 +19,52 @@ test('player profile shows private No. 1 totals, streak, first date, and monthly
   await page.getByRole('button', { name: 'Add player', exact: true }).click();
   await page.getByLabel('Name', { exact: true }).fill('Legacy Player');
   await page.getByRole('button', { name: 'Save player', exact: true }).click();
+  const emptyHistoryResponse = page.waitForResponse((response) =>
+    response.url().includes('/api/ranking-history'),
+  );
   await page.getByRole('link', { name: 'Legacy Player', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Legacy Player', exact: true })).toBeVisible();
+  await emptyHistoryResponse;
 
   const legacy = page.locator('.no1-legacy');
+  await expect(legacy).toHaveCount(0);
+  history = {
+    scope: 'team',
+    trackingStart: '2026-11-01',
+    totalDays: 5,
+    legacy: [
+      {
+        category: 'Batters',
+        totalDays: 5,
+        currentStreak: 2,
+        firstDate: '2026-11-29',
+        monthlyHistory: [
+          { month: '2026-11', days: 2 },
+          { month: '2026-12', days: 3 },
+        ],
+      },
+      {
+        category: 'Bowlers',
+        totalDays: 3,
+        currentStreak: 1,
+        firstDate: '2026-11-30',
+        monthlyHistory: [{ month: '2026-11', days: 3 }],
+      },
+      {
+        category: 'All-Rounders',
+        totalDays: 0,
+        currentStreak: 0,
+        firstDate: null,
+        monthlyHistory: [],
+      },
+    ],
+  };
+  await page.reload();
+  await expect(legacy).toBeVisible();
+  await expect(legacy.getByText('5 Days at No. 1')).toBeVisible();
   await expect(legacy.getByText('Private team rankings · tracking since 2026-11-01')).toBeVisible();
   const batterCard = legacy.locator('.no1-legacy-card').filter({ hasText: 'Batters' });
+  await expect(legacy.locator('.no1-legacy-card')).toHaveCount(2);
   await expect(batterCard.locator('> strong')).toHaveText('5');
   await expect(batterCard.locator('dl dd').first()).toHaveText('2 days');
   await expect(batterCard.getByText('2026-11-29')).toBeVisible();
@@ -67,11 +79,7 @@ test('player profile shows private No. 1 totals, streak, first date, and monthly
     );
   }
 
-  history = { scope: 'team', trackingStart: null, legacy: [] };
+  history = { scope: 'team', trackingStart: null, totalDays: 0, legacy: [] };
   await page.reload();
-  await expect(
-    legacy.getByText(
-      'Tracking begins with the first official daily snapshot. Earlier days are not counted.',
-    ),
-  ).toBeVisible();
+  await expect(legacy).toHaveCount(0);
 });

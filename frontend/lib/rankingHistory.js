@@ -18,6 +18,17 @@ export function workspaceRankingLeaders(data) {
   });
 }
 
+export function totalNo1Days(snapshots, playerId) {
+  const categories = new Set(Object.keys(rankingSnapshotCategories));
+  return new Set(
+    snapshots
+      .filter(
+        (snapshot) => snapshot.playerId === playerId && categories.has(snapshot.category),
+      )
+      .map((snapshot) => snapshot.snapshotDate),
+  ).size;
+}
+
 export async function upsertDailyTeamSnapshot(model, snapshot) {
   const filter = {
     snapshotDate: snapshot.snapshotDate,

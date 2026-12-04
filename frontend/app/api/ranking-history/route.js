@@ -4,7 +4,7 @@ import { connectDB } from '../../../lib/server/db';
 import { RankingSnapshot } from '../../../lib/server/models';
 import { getSessionOptions } from '../../../lib/server/session';
 import { getCurrentSessionAccount } from '../../../lib/server/accountAuth';
-import { no1Legacy } from '../../../lib/rankingHistory';
+import { no1Legacy, totalNo1Days } from '../../../lib/rankingHistory';
 
 export async function GET(request) {
   const response = NextResponse.json(null);
@@ -57,6 +57,7 @@ export async function GET(request) {
   return NextResponse.json({
     scope: 'team',
     trackingStart: snapshots[0]?.snapshotDate || null,
+    totalDays: totalNo1Days(snapshots, playerId),
     legacy: no1Legacy(snapshots, playerId),
   });
 }

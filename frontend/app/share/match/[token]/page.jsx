@@ -9,11 +9,14 @@ export const revalidate = 0;
 export async function generateMetadata({ params }) {
   const { token } = await params;
   const snapshot = await getPublicMatch(token);
+  const live = snapshot?.match.status === 'live';
   const title = snapshot
-    ? `${snapshot.match.teams.map((team) => team.name).join(' vs ')} · Live on Crease`
+    ? `${snapshot.match.teams.map((team) => team.name).join(' vs ')} · ${live ? 'Live on Crease' : 'Scorecard on Crease'}`
     : 'Shared cricket match · Crease';
   const description = snapshot
-    ? 'Follow the live cricket score and match updates on Crease.'
+    ? live
+      ? 'Follow the live cricket score and match updates on Crease.'
+      : 'View the completed cricket match scorecard on Crease.'
     : 'View a cricket match shared on Crease.';
   return {
     metadataBase: new URL(siteUrl),

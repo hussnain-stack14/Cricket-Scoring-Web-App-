@@ -148,6 +148,18 @@ export default function MatchHeader({ match, states = [], w, run, error, session
           )}
           {match.venue ? ' | ' + match.venue : ''}
         </p>
+        {canManageShare && match.status === 'completed' && states.length === 2 && (
+          <div className="match-header-share">
+            <ShareLinkManager
+              type="match"
+              resourceId={match.id}
+              resourceName={matchLabel(match)}
+              workspaceId={w.id}
+              matchStatus="completed"
+              buttonLabel="Share Match"
+            />
+          </div>
+        )}
       </div>
       <details
         className="match-more"
@@ -168,13 +180,14 @@ export default function MatchHeader({ match, states = [], w, run, error, session
           <Button secondary compact onClick={share}>
             Share match
           </Button>
-          {canManageShare && (
+          {canManageShare && match.status === 'live' && (
             <ShareLinkManager
               type="match"
               resourceId={match.id}
               resourceName={matchLabel(match)}
-              buttonLabel={match.status === 'live' ? 'Share Live Match' : 'Manage Match Link'}
-              allowCreate={match.status === 'live'}
+              workspaceId={w.id}
+              matchStatus="live"
+              buttonLabel="Share Live Match"
               onOpen={() => {
                 if (menu.current) menu.current.open = false;
               }}

@@ -27,7 +27,16 @@ function StatCard({ label, value, featured = false }) {
   );
 }
 
-function No1Legacy({ legacy, trackingStart, loading, error }) {
+function No1Legacy({ legacy, totalDays, trackingStart, error }) {
+  if (error)
+    return (
+      <p className="no1-legacy-error" role="status">
+        {error}
+      </p>
+    );
+  const entries = (legacy || []).filter((entry) => entry.totalDays > 0);
+  if (!totalDays || !entries.length) return null;
+
   return (
     <section className="no1-legacy" aria-labelledby="no1-legacy-heading">
       <div className="no1-legacy-heading">
@@ -40,51 +49,44 @@ function No1Legacy({ legacy, trackingStart, loading, error }) {
           </p>
         </div>
       </div>
-      {loading ? (
-        <p className="help">Loading official ranking history…</p>
-      ) : error ? (
-        <p className="help">{error}</p>
-      ) : trackingStart && legacy?.length ? (
-        <div className="no1-legacy-grid">
-          {legacy.map((entry) => (
-            <article className="no1-legacy-card" key={entry.category}>
-              <strong>{entry.totalDays}</strong>
-              <span>{entry.category} · total days at No. 1</span>
-              <dl>
-                <div>
-                  <dt>Current consecutive days</dt>
-                  <dd>{entry.currentStreak} days</dd>
-                </div>
-                <div>
-                  <dt>First reached No. 1</dt>
-                  <dd>{entry.firstDate || '—'}</dd>
-                </div>
-              </dl>
-              {entry.monthlyHistory?.length > 0 ? (
-                <details className="no1-legacy-months">
-                  <summary>Monthly history</summary>
-                  <ul>
-                    {entry.monthlyHistory.map(({ month, days }) => (
-                      <li key={month}>
-                        <span>{monthLabel(month)}</span>
-                        <strong>
-                          {days} day{days === 1 ? '' : 's'}
-                        </strong>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ) : (
-                <p className="no1-legacy-no-days">No No. 1 days recorded yet.</p>
-              )}
-            </article>
-          ))}
-        </div>
-      ) : (
-        <p className="help">
-          Tracking begins with the first official daily snapshot. Earlier days are not counted.
-        </p>
-      )}
+      <p className="no1-legacy-total">
+        <strong>{totalDays}</strong>
+        {' '}
+        <span>Day{totalDays === 1 ? '' : 's'} at No. 1</span>
+      </p>
+      <div className="no1-legacy-grid">
+        {entries.map((entry) => (
+          <article className="no1-legacy-card" key={entry.category}>
+            <strong>{entry.totalDays}</strong>
+            <span>{entry.category} · total days at No. 1</span>
+            <dl>
+              <div>
+                <dt>Current consecutive days</dt>
+                <dd>{entry.currentStreak} days</dd>
+              </div>
+              <div>
+                <dt>First reached No. 1</dt>
+                <dd>{entry.firstDate || '—'}</dd>
+              </div>
+            </dl>
+            {entry.monthlyHistory?.length > 0 && (
+              <details className="no1-legacy-months">
+                <summary>Monthly history</summary>
+                <ul>
+                  {entry.monthlyHistory.map(({ month, days }) => (
+                    <li key={month}>
+                      <span>{monthLabel(month)}</span>
+                      <strong>
+                        {days} day{days === 1 ? '' : 's'}
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </article>
+        ))}
+      </div>
       <p className="no1-legacy-overall">
         No. 1 history is private to this team workspace.
       </p>
@@ -102,12 +104,14 @@ export default function Profile({ data, w, run, error, session }) {
   const [tab, setTab] = useState('Batting');
   const [format, setFormat] = useState('all');
   const [legacy, setLegacy] = useState(null);
+  const [legacyTotalDays, setLegacyTotalDays] = useState(null);
   const [trackingStart, setTrackingStart] = useState(null);
   const [legacyError, setLegacyError] = useState(null);
   useEffect(() => {
     if (!p) return undefined;
     let active = true;
     setLegacy(null);
+    setLegacyTotalDays(null);
     setTrackingStart(null);
     setLegacyError(null);
     fetchWithTimeout(`/api/ranking-history?playerId=${encodeURIComponent(id)}`)
@@ -122,7 +126,14 @@ export default function Profile({ data, w, run, error, session }) {
       })
       .then((response) => {
         if (!active || !response) return;
-        setLegacy(response.legacy || []);
+        if (
+          !Number.isSafeInteger(response.totalDays) ||
+          response.totalDays < 0 ||
+          !Array.isArray(response.legacy)
+        )
+          throw new Error('Ranking history response is invalid.');
+        setLegacy(response.legacy);
+        setLegacyTotalDays(response.totalDays);
         setTrackingStart(response.trackingStart || null);
       })
       .catch(() =>
@@ -274,8 +285,8 @@ export default function Profile({ data, w, run, error, session }) {
       </aside>
       <No1Legacy
         legacy={legacy}
+        totalDays={legacyTotalDays}
         trackingStart={trackingStart}
-        loading={legacy === null && legacyError === null}
         error={legacyError}
       />
       <p className="profile-data-note">Career totals include finalized matches only.</p>

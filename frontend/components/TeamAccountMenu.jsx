@@ -1,8 +1,10 @@
 'use client';
 import Link from 'next/link';
-import { LockKeyhole, Settings, Shield, UserRound } from 'lucide-react';
+import { Settings, Shield, UserRound } from 'lucide-react';
 import SignOutAction from './SignOutAction';
 import SyncStatus from './SyncStatus';
+
+const ROLE_LABELS = { owner: 'Owner', scorer: 'Scorer', viewer: 'Viewer' };
 
 export default function TeamAccountMenu({
   session,
@@ -33,6 +35,13 @@ export default function TeamAccountMenu({
     );
   }
 
+  const showSyncStatus =
+    syncing ||
+    syncStatus === 'syncing' ||
+    pendingSync > 0 ||
+    Boolean(syncError) ||
+    ['attention', 'conflict', 'incomplete'].includes(syncStatus);
+
   return (
     <div className="team-account-menu">
       <div className="team-account-identity" aria-label="Account details">
@@ -41,51 +50,45 @@ export default function TeamAccountMenu({
         </span>
         <span>
           <strong title={session.teamName}>{session.teamName}</strong>
-          <small>{session.teamId}</small>
+          <small>
+            {session.teamId} · {ROLE_LABELS[session.role] || session.role}
+          </small>
         </span>
       </div>
-      <SyncStatus
-        status={syncStatus}
-        pending={pendingSync}
-        lastSuccessfulSync={lastSuccessfulSync}
-        error={syncError}
-        onSync={onSync}
-        syncing={syncing}
-        compact
-        online={online}
-        offlineReady={offlineReady}
-      />
-      {syncError && <p className="account-menu-sync-error" role="alert">{syncError}</p>}
+      {showSyncStatus && (
+        <SyncStatus
+          status={
+            syncError && !['conflict', 'incomplete'].includes(syncStatus)
+              ? 'attention'
+              : syncStatus
+          }
+          pending={pendingSync}
+          lastSuccessfulSync={lastSuccessfulSync}
+          error={syncError}
+          onSync={onSync}
+          syncing={syncing}
+          compact
+          online={online}
+          offlineReady={offlineReady}
+        />
+      )}
       <nav className="account-menu-actions" aria-label="Account actions">
         <Link
-          href="/account/settings/#account-profile"
+          href="/account/settings/"
           className="account-menu-item"
           onClick={onNavigate}
         >
-          <UserRound size={19} aria-hidden="true" />
-          <span>Profile</span>
+          <UserRound size={18} aria-hidden="true" />
+          <span>My Profile</span>
         </Link>
         <Link href="/app/more/" className="account-menu-item" onClick={onNavigate}>
-          <Settings size={19} aria-hidden="true" />
+          <Settings size={18} aria-hidden="true" />
           <span>Settings</span>
         </Link>
-        <Link href="/account/settings/" className="account-menu-item" onClick={onNavigate}>
-          <Shield size={18} />
-          <span>Account settings</span>
-        </Link>
-        {session.role === 'owner' && (
-          <Link
-            href="/account/settings/#security"
-            className="account-menu-item"
-            onClick={onNavigate}
-          >
-            <LockKeyhole size={18} />
-            <span>Security</span>
-          </Link>
-        )}
         <SignOutAction
           workspaceId={workspaceId}
           compact
+          label="Sign Out"
           restoreFocus={onDismiss}
         />
       </nav>

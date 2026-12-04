@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Plus, Pencil } from 'lucide-react';
+import { Plus, Pencil, ChartNoAxesCombined } from 'lucide-react';
 import { deleteRecord, saveRecord, saveTeam } from '../lib/db';
 import { Avatar, Button, Empty, Field, Select, Sheet, playerLabel } from './ui';
 import { prepareProfileImage } from '../lib/profileImages';
@@ -82,6 +82,7 @@ export default function People({ screen, w, data, run, error, session }) {
       ? (a.role || '').localeCompare(b.role || '') || a.name.localeCompare(b.name)
       : a.name.localeCompare(b.name),
   );
+  const activeCount = data[screen].filter((p) => !p.archived).length;
   const hasHistory =
     edit?.id &&
     data.matches.some((m) =>
@@ -104,6 +105,12 @@ export default function People({ screen, w, data, run, error, session }) {
         data={data}
         session={session}
         onBack={() => setStatisticsTeam(null)}
+        onEdit={() => {
+          const currentTeam = data.teams.find((item) => item.id === statisticsTeam.id);
+          if (!currentTeam) return;
+          setStatisticsTeam(null);
+          open(currentTeam);
+        }}
       />
     );
   }
@@ -142,25 +149,36 @@ export default function People({ screen, w, data, run, error, session }) {
     }
   }
   return (
-    <section className="people-directory">
-      <div className="row">
-        <p>
-          {data[screen].filter((p) => !p.archived).length} active {screen}
-        </p>
+    <section
+      className={`people-directory ${isTeam ? 'teams-directory' : 'players-directory'}`}
+    >
+      <div className={`row ${isTeam ? 'teams-directory-heading' : 'players-directory-heading'}`}>
+        {isTeam ? (
+          <div className="teams-directory-summary">
+            <p>
+              <strong>{activeCount}</strong> active teams
+            </p>
+            <span>Manage your squads and team performance.</span>
+          </div>
+        ) : (
+          <p>
+            <strong>{activeCount}</strong> active players
+          </p>
+        )}
         <Button onClick={() => open()}>
           <Plus size={18} />
           Add {isTeam ? 'team' : 'player'}
         </Button>
       </div>
-      <Field
-        label={`Search ${screen}`}
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search by name"
-      />
       {!isTeam && (
-        <div className="two-col">
+        <div className="people-filters">
+          <Field
+            label={`Search ${screen}`}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name"
+          />
           <Select
             label="Team filter"
             value={team}
@@ -173,21 +191,53 @@ export default function People({ screen, w, data, run, error, session }) {
             onChange={(e) => setRole(e.target.value)}
             options={['Batter', 'Bowler', 'All-rounder', 'Wicketkeeper']}
           />
+          <Select
+            label="Sort by"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            options={[
+              { id: 'name', name: 'Name' },
+              { id: 'role', name: 'Role' },
+            ]}
+          />
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={archived}
+              onChange={(e) => setArchived(e.target.checked)}
+            />
+            Show archived players
+          </label>
         </div>
       )}
-      <Select
-        label="Sort by"
-        value={sort}
-        onChange={(e) => setSort(e.target.value)}
-        options={[
-          { id: 'name', name: 'Name' },
-          { id: 'role', name: 'Role' },
-        ]}
-      />
-      <label className="check">
-        <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
-        Show archived {screen}
-      </label>
+      {isTeam && (
+        <div className="people-filters teams-filters">
+          <Field
+            label={`Search ${screen}`}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name"
+          />
+          <Select
+            label="Sort by"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            options={[
+              { id: 'name', name: 'Name' },
+              { id: 'role', name: 'Role' },
+            ]}
+          />
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={archived}
+              onChange={(e) => setArchived(e.target.checked)}
+            />
+            Show archived teams
+          </label>
+        </div>
+      )}
       <div className="list">
         {rows.map((p) => (
           <div className="person-row" key={p.id}>
@@ -232,11 +282,11 @@ export default function People({ screen, w, data, run, error, session }) {
                       .map((membership) =>
                         data.players.find((player) => player.id === membership.playerId),
                       )
-                      .filter(Boolean)
-                      .map(({ id, name }) => ({ id, name })),
+                      .filter(Boolean),
                   })
                 }
               >
+                <ChartNoAxesCombined size={15} aria-hidden="true" />
                 Statistics
               </Button>
             )}

@@ -18,7 +18,13 @@ import {
 const UNSYNCED_MESSAGE =
   'Your changes are saved on this device. The cloud could not be reached. Please retry when the connection is available.';
 
-export default function SignOutAction({ workspaceId, compact = false, onOpen, restoreFocus }) {
+export default function SignOutAction({
+  workspaceId,
+  compact = false,
+  onOpen,
+  restoreFocus,
+  label = 'Sign out',
+}) {
   const busyRef = useRef(false);
   const triggerRef = useRef(null);
   const signOutAttemptRef = useRef(0);
@@ -260,10 +266,10 @@ export default function SignOutAction({ workspaceId, compact = false, onOpen, re
         className={`${compact ? 'account-menu-item' : 'sidebar-link'} signout-link ${compact ? 'compact' : ''}`}
         type="button"
         onClick={showConfirmation}
-        title="Sign out"
+        title={label}
       >
         <LogOut size={18} />
-        <span>Sign out</span>
+        <span>{label}</span>
       </button>
       {open && (
         <Sheet

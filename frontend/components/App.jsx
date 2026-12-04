@@ -55,6 +55,7 @@ import { useOffline } from './offline';
 import CreaseLogo from './CreaseLogo';
 import { DownloadScorecardButton } from './ReportActions';
 import TeamAccountMenu from './TeamAccountMenu';
+import ShareLinkManager from './public/ShareLinkManager';
 import { PWA_INSTALL_EVENT } from './PwaInstallCapture';
 import AppNavigation from './AppNavigation';
 
@@ -684,6 +685,19 @@ export default function App({ screen }) {
               {match.status === 'completed' && history.ok && (
                 <DownloadScorecardButton match={match} states={states} compact />
               )}
+              {session &&
+                ['owner', 'scorer'].includes(session.role) &&
+                match.status === 'completed' &&
+                history.ok && (
+                  <ShareLinkManager
+                    type="match"
+                    resourceId={match.id}
+                    resourceName={matchLabel(match)}
+                    workspaceId={w.id}
+                    matchStatus="completed"
+                    buttonLabel="Share Match"
+                  />
+                )}
               {canDelete && (
                 <Button
                   secondary
@@ -929,8 +943,13 @@ export default function App({ screen }) {
                     </div>
                     <div className="dashboard-stat-grid">
                       {[
-                        ['Total matches', matches.length, CalendarDays, `${base}/matches/`],
-                        ['Completed', completedMatches.length, CheckCircle2, `${base}/reports/`],
+                        ['Total Matches', matches.length, CalendarDays, `${base}/matches/`],
+                        [
+                          'Completed Matches',
+                          completedMatches.length,
+                          CheckCircle2,
+                          `${base}/reports/`,
+                        ],
                         [
                           'Teams',
                           data.teams.filter((team) => !team.archived).length,
@@ -973,12 +992,15 @@ export default function App({ screen }) {
                             {liveMatches.slice(0, 2).map(renderMatchCard)}
                           </div>
                         ) : (
-                          <p className="dashboard-empty-note">
-                            No matches are being scored right now.
-                          </p>
+                          <div className="dashboard-empty-state">
+                            <span className="dashboard-empty-symbol">
+                              <Play size={16} aria-hidden="true" />
+                            </span>
+                            <span>No matches are being scored right now.</span>
+                          </div>
                         )}
                       </section>
-                      <section className="dashboard-panel">
+                      <section className="dashboard-panel dashboard-upcoming-panel">
                         <div className="dashboard-panel-heading">
                           <h2>Upcoming matches</h2>
                           <Link href={`${base}/matches/`}>
@@ -990,7 +1012,12 @@ export default function App({ screen }) {
                             {upcoming.slice(0, 4).map(renderMatchCard)}
                           </div>
                         ) : (
-                          <p className="dashboard-empty-note">No upcoming matches.</p>
+                          <div className="dashboard-empty-state">
+                            <span className="dashboard-empty-symbol">
+                              <Clock3 size={16} aria-hidden="true" />
+                            </span>
+                            <span>You haven't scheduled a match yet.</span>
+                          </div>
                         )}
                       </section>
                     </div>
@@ -1023,11 +1050,11 @@ export default function App({ screen }) {
                                 : 'Your scorebook starts here'
                             }
                             href={`${base}/setup/?new=1`}
-                            action="Set up a match"
+                            action="Start a Match"
                           >
                             {matches.length
                               ? 'Completed scorecards will appear here.'
-                              : 'Create a match to start building your local cricket history.'}
+                              : 'Start a match to create your first scorecard.'}
                           </Empty>
                         )}
                       </section>
@@ -1089,22 +1116,21 @@ export default function App({ screen }) {
                           <div className="dashboard-panel-heading">
                             <div>
                               <h2>Quick actions</h2>
-                              <p>Pick up where you left off</p>
                             </div>
                           </div>
                           <Link className="quick-action-link" href={`${base}/setup/?new=1`}>
                             <Plus size={18} />
-                            <span>Start a new match</span>
+                            <span>Start New Match</span>
                             <ArrowRight size={15} />
                           </Link>
                           <Link className="quick-action-link" href={`${base}/teams/`}>
                             <Users size={18} />
-                            <span>Manage teams</span>
+                            <span>Manage Teams</span>
                             <ArrowRight size={15} />
                           </Link>
                           <Link className="quick-action-link" href={`${base}/players/`}>
                             <UserRound size={18} />
-                            <span>Manage players</span>
+                            <span>Manage Players</span>
                             <ArrowRight size={15} />
                           </Link>
                         </section>

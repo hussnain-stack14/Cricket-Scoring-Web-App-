@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { RankingSnapshot } from '../backend/models.js';
 import {
   no1Legacy,
+  totalNo1Days,
   upsertDailyTeamSnapshot,
   utcSnapshotDate,
   workspaceRankingLeaders,
@@ -94,6 +95,20 @@ test('No. 1 legacy counts separate periods, current streaks, and each category i
   assert.equal(bowling.longestStreak, 1);
   assert.equal(no1Legacy(snapshots, 'a', '2026-12-05')[1].currentStreak, 1);
   assert.equal(allRounders.totalDays, 0);
+});
+
+test('overall No. 1 days count each official UTC date once across ranking categories', () => {
+  const snapshots = [
+    { category: 'Batters', playerId: 'a', snapshotDate: '2026-12-01' },
+    { category: 'Bowlers', playerId: 'a', snapshotDate: '2026-12-01' },
+    { category: 'All-Rounders', playerId: 'a', snapshotDate: '2026-12-02' },
+    { category: 'Batters', playerId: 'a', snapshotDate: '2026-12-01' },
+    { category: 'Batters', playerId: 'b', snapshotDate: '2026-12-03' },
+    { category: 'Unranked', playerId: 'a', snapshotDate: '2026-12-04' },
+  ];
+
+  assert.equal(totalNo1Days(snapshots, 'a'), 2);
+  assert.equal(totalNo1Days(snapshots, 'b'), 1);
 });
 
 test('workspace leaders use the existing ranking and tie rules across its clubs', () => {

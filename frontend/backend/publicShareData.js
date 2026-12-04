@@ -172,7 +172,9 @@ export function publicMatchData({ matchRecord, inningRecords, eventRecords, team
 
 const publicBattingFields = [
   'matches',
+  'innings',
   'runs',
+  'highest',
   'average',
   'strikeRate',
   'fours',
@@ -182,9 +184,12 @@ const publicBattingFields = [
 ];
 const publicBowlingFields = [
   'matches',
+  'innings',
   'overs',
   'runs',
   'wickets',
+  'bestFigures',
+  'maidens',
   'bowlingAverage',
   'economy',
   'bowlingStrikeRate',

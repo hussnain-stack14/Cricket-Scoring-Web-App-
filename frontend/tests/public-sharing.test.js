@@ -27,6 +27,8 @@ function matchFixture({ id = 'match-1', teams, date = '2020-01-01', overs = 1 } 
     status: 'completed',
     date,
     venue: 'Ground',
+    toss: 0,
+    decision: 'bat',
     firstBat: 0,
     rules: { overs, size: 2, maxBowler: 1, freeHit: false },
     teams: sides,
@@ -114,6 +116,8 @@ test('public match data uses replayed score and omits account and record identif
   assert.equal(view.innings[1].runs, 6);
   assert.equal(view.result, 'Match tied');
   assert.equal(view.scorecard.innings.length, 2);
+  assert.equal(view.scorecard.toss, 'Royal Club won the toss and elected to bat');
+  assert.equal(view.scorecard.innings[0].runs, 6);
   assert.equal(view.match.teams[0].logo, 'data:image/png;base64,YQ==');
   const serialized = JSON.stringify(view);
   assert.equal(serialized.includes('account-a'), false);
@@ -121,6 +125,39 @@ test('public match data uses replayed score and omits account and record identif
   assert.equal(serialized.includes('private@example.test'), false);
   assert.equal(serialized.includes('hidden@example.test'), false);
   assert.equal(JSON.stringify(ownerRecords), before);
+});
+
+test('a shared match payload advances from live innings to the final scorecard', () => {
+  const fixture = matchFixture();
+  const liveMatch = publicMatchData({
+    matchRecord: publicRecord('account-a', 'matches', fixture.match.id, {
+      ...fixture.match,
+      status: 'live',
+    }),
+    inningRecords: [fixture.innings[0]].map((inning) =>
+      publicRecord('account-a', 'innings', inning.id, inning),
+    ),
+    eventRecords: fixture.events
+      .filter((event) => event.inningsId === fixture.innings[0].id)
+      .map((event) => publicRecord('account-a', 'events', event.id, event)),
+    teamRecords: [],
+  });
+  const finalMatch = publicMatchData({
+    matchRecord: publicRecord('account-a', 'matches', fixture.match.id, fixture.match),
+    inningRecords: fixture.innings.map((inning) =>
+      publicRecord('account-a', 'innings', inning.id, inning),
+    ),
+    eventRecords: fixture.events.map((event) =>
+      publicRecord('account-a', 'events', event.id, event),
+    ),
+    teamRecords: [],
+  });
+
+  assert.equal(liveMatch.match.status, 'live');
+  assert.equal(liveMatch.scorecard, null);
+  assert.equal(liveMatch.innings.length, 1);
+  assert.equal(finalMatch.match.status, 'completed');
+  assert.equal(finalMatch.scorecard.innings.length, 2);
 });
 
 test('public team statistics isolate the selected team and apply real filters', () => {
@@ -158,7 +195,20 @@ test('public team statistics isolate the selected team and apply real filters', 
   assert.equal(result.stats.matches, 1);
   assert.equal(result.stats.tied, 1);
   assert.equal(result.stats.runs, 6);
-  assert.equal(result.stats.batting.some((row) => row.name === 'c1'), false);
+  assert.equal(
+    result.stats.batting.some((row) => row.name === 'c1'),
+    false,
+  );
+  assert.ok('innings' in result.stats.batting[0]);
+  assert.ok('highest' in result.stats.batting[0]);
+  assert.ok('bestFigures' in result.stats.bowling[0]);
+  assert.ok('maidens' in result.stats.bowling[0]);
+  assert.equal(
+    [...result.stats.batting, ...result.stats.bowling].some(
+      (row) => 'id' in row || 'photo' in row || 'role' in row,
+    ),
+    false,
+  );
   assert.equal(JSON.stringify(result).includes('private@example.test'), false);
   assert.equal(JSON.stringify(result).includes('team-a'), false);
 

@@ -16,9 +16,9 @@ test('fresh workspace, complete offline match, persistence, profile, backups and
   await page.goto('/app/more/');
   if (!(await page.getByRole('heading', { name: 'Offline & App' }).isVisible()))
     await page.getByRole('button', { name: /Offline & App/ }).click();
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Available offline' }),
-  ).toBeVisible({ timeout: 45000 });
+  await expect(page.getByRole('status').filter({ hasText: 'Available offline' })).toBeVisible({
+    timeout: 45000,
+  });
   await page.goto('/app/');
   await expect(page.getByText('Your scorebook starts here')).toBeVisible();
   await page.goto('/app/matches/');
@@ -240,14 +240,39 @@ test('fresh workspace, complete offline match, persistence, profile, backups and
   await northTeamRow.getByRole('button', { name: 'Statistics' }).click();
   await expect(page.getByRole('heading', { name: 'North statistics' })).toBeVisible();
   await expect(page.getByText('Matches played')).toBeVisible();
-  for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
+  for (const width of [320, 360, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
   }
+  await expect(page.locator('.team-profile-stat-grid .team-stat-metric')).toHaveCount(7);
+  for (const name of ['Overview', 'Batting', 'Bowling', 'Match History', 'Compare']) {
+    await expect(page.getByRole('tab', { name, exact: true })).toBeVisible();
+  }
+  await expect(page.locator('.team-profile-squad-preview .team-squad-card')).toHaveCount(5);
+  await expect(page.locator('.team-profile-records-grid .team-profile-record-card')).toHaveCount(6);
+  await page.getByRole('tab', { name: 'Match History', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Match history' })).toBeVisible();
+  await expect(page.locator('.team-profile-match-list .team-profile-match-row')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /View scorecard/ })).toHaveAttribute(
+    'href',
+    /\/app\/match\/\?id=/,
+  );
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole('button', { name: 'Batting', exact: true }).click();
+  await page.getByRole('tab', { name: 'Batting', exact: true }).click();
+  const playerProfileLink = page.getByRole('link', { name: "View Quick Striker's profile" });
+  await expect(playerProfileLink).toHaveAttribute('href', /\/app\/player\/\?id=/);
+  await playerProfileLink.click();
+  await expect(page.getByRole('heading', { name: 'Quick Striker' })).toBeVisible();
+  await page.goto('/app/teams/');
+  await page
+    .locator('.person-row')
+    .filter({ hasText: 'North' })
+    .getByRole('button', { name: 'Statistics' })
+    .click();
+  await page.getByRole('tab', { name: 'Batting', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Sort batting by' }).selectOption('highest');
   const battingDownloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'CSV', exact: true }).click();
   const battingDownload = await battingDownloadPromise;
@@ -262,8 +287,9 @@ test('fresh workspace, complete offline match, persistence, profile, backups and
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  await page.getByRole('button', { name: 'Bowling', exact: true }).click();
-  await expect(page.getByRole('columnheader', { name: 'Legal balls' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Bowling', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Sort bowling by' })).toBeVisible();
+  await expect(page.locator('.team-player-stat-card')).toHaveCount(3);
   for (const width of [320, 390, 768, 1024, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     expect(
@@ -271,7 +297,7 @@ test('fresh workspace, complete offline match, persistence, profile, backups and
     ).toBe(true);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await page.getByRole('tab', { name: 'Compare', exact: true }).click();
   for (const width of [320, 390, 768, 1024, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     expect(
@@ -288,7 +314,7 @@ test('fresh workspace, complete offline match, persistence, profile, backups and
   ).toBeVisible();
   await comparisonReport.close();
 
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('tab', { name: 'Overview', exact: true }).click();
   const teamReportPromise = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Report PDF' }).click();
   const teamReport = await teamReportPromise;

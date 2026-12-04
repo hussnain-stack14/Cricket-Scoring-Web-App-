@@ -1,26 +1,36 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Download, FileText } from 'lucide-react';
+import Link from 'next/link';
+import {
+  Activity,
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  ChartNoAxesCombined,
+  CircleDot,
+  Download,
+  FileText,
+  Percent,
+  Star,
+  Target,
+  Trophy,
+} from 'lucide-react';
+import { inspectMatchStates, result as matchResult } from '../lib/engine';
 import { compareStatistic, sortStatistics, teamStatistics } from '../lib/statistics';
 import { downloadCsv, printReport } from '../lib/reports';
-import { Avatar, Button, Select } from './ui';
+import { Avatar, Button, Select, Tabs } from './ui';
 import ShareLinkManager from './public/ShareLinkManager';
 
 const battingSorts = [
   ['runs', 'Most runs'],
   ['average', 'Best average'],
   ['strikeRate', 'Highest strike rate'],
-  ['fours', 'Most fours'],
-  ['sixes', 'Most sixes'],
   ['highest', 'Highest score'],
 ];
 const bowlingSorts = [
   ['wickets', 'Most wickets'],
-  ['bowlingAverage', 'Best bowling average'],
   ['economy', 'Best economy'],
-  ['bowlingStrikeRate', 'Best bowling strike rate'],
-  ['dots', 'Most dot balls'],
-  ['maidens', 'Most maidens'],
+  ['bowlingAverage', 'Best average'],
   ['bestWickets', 'Best bowling figures'],
 ];
 const show = (value, decimals = 2) =>
@@ -30,108 +40,255 @@ const show = (value, decimals = 2) =>
       ? value.toFixed(decimals)
       : value;
 
-function Metric({ title, value }) {
+function Metric({ title, value, Icon }) {
   return (
     <div className="team-stat-metric">
+      <span className="team-stat-icon" aria-hidden="true">
+        <Icon size={18} />
+      </span>
       <strong>{value}</strong>
-      <span>{title}</span>
+      <span className="team-stat-label">{title}</span>
     </div>
   );
 }
 
-function RankTable({ kind, rows, team }) {
-  const isBatting = kind === 'Batting';
-  const metrics = isBatting
-    ? [
-        ['matches', 'Matches'],
-        ['innings', 'Innings'],
-        ['runs', 'Runs'],
-        ['balls', 'Balls'],
-        ['highest', 'High'],
-        ['average', 'Avg'],
-        ['strikeRate', 'SR'],
-        ['fours', '4s'],
-        ['sixes', '6s'],
-        ['notOuts', 'NO'],
-        ['thirties', '30s'],
-        ['fifties', '50s'],
-        ['hundreds', '100s'],
-      ]
-    : [
-        ['matches', 'Matches'],
-        ['innings', 'Innings'],
-        ['overs', 'Overs'],
-        ['balls', 'Legal balls'],
-        ['runs', 'Runs'],
-        ['wickets', 'Wickets'],
-        ['bowlingAverage', 'Avg'],
-        ['economy', 'Econ'],
-        ['bowlingStrikeRate', 'SR'],
-        ['dots', 'Dots'],
-        ['maidens', 'M'],
-        ['bestFigures', 'Best'],
-      ];
+function formatTeamMatchDate(match) {
+  const dateOnly = !match.scheduledAt && /^\d{4}-\d{2}-\d{2}$/.test(match.date || '');
+  const value = match.scheduledAt || (match.date ? `${match.date}T00:00:00Z` : '');
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    ...(dateOnly ? { timeZone: 'UTC' } : {}),
+  }).format(date);
+}
 
+function getTeamMatchRows(team, data) {
+  return data.matches
+    .filter((match) => match.teams.some((matchTeam) => matchTeam.id === team.id))
+    .map((match) => {
+      const teamIndex = match.teams.findIndex((matchTeam) => matchTeam.id === team.id);
+      const opponent = match.teams[1 - teamIndex];
+      const matchInnings = data.innings.filter((inning) => inning.matchId === match.id);
+      const matchEvents = data.events.filter((event) => event.matchId === match.id);
+      const history =
+        match.status === 'completed' ? inspectMatchStates(match, matchInnings, matchEvents) : null;
+      const firstBat =
+        Number.isInteger(match.firstBat) && [0, 1].includes(match.firstBat) ? match.firstBat : null;
+      let outcome =
+        match.status === 'live' || match.status === 'in_progress'
+          ? 'Live'
+          : match.status === 'scheduled'
+            ? 'Upcoming'
+            : match.status === 'draft'
+              ? 'Draft'
+              : match.status === 'cancelled'
+                ? 'Cancelled'
+                : 'Match record';
+      let resultTone = match.status === 'cancelled' ? 'neutral' : 'pending';
+      let score = '';
+      let margin = '';
+
+      if (match.status === 'completed') {
+        const states = history?.ok ? history.states : null;
+        if (states?.length === 2 && states.every((state) => state.done) && firstBat !== null) {
+          const teamBattedFirst = match.teams[firstBat].id === team.id;
+          const teamScore = states[teamBattedFirst ? 0 : 1].runs;
+          const opponentScore = states[teamBattedFirst ? 1 : 0].runs;
+          outcome =
+            teamScore === opponentScore ? 'Tied' : teamScore > opponentScore ? 'Won' : 'Lost';
+          resultTone = outcome.toLowerCase();
+          score = `${teamScore} - ${opponentScore}`;
+          if (outcome !== 'Tied') margin = matchResult(match, states);
+        } else {
+          outcome = 'Result unavailable';
+          resultTone = 'neutral';
+        }
+      }
+
+      const scheduledTime = Date.parse(match.scheduledAt || match.date || '');
+      return {
+        match,
+        opponent,
+        opponentProfile: data.teams.find((item) => item.id === opponent?.id),
+        outcome,
+        resultTone,
+        score,
+        margin,
+        date: formatTeamMatchDate(match),
+        timestamp: Number.isFinite(scheduledTime) ? scheduledTime : 0,
+      };
+    })
+    .sort((a, b) => b.timestamp - a.timestamp);
+}
+
+function TeamMatchRow({ entry, team }) {
   return (
-    <div className="table-wrap stats-table-wrap">
-      <table className="stats-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Player</th>
-            {metrics.map(([key, label], index) => (
-              <th className={index > 4 ? 'optional-stat' : ''} key={key}>
-                {label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((player, index) => (
-            <tr key={player.id}>
-              <td>{index + 1}</td>
-              <td className="stats-player-name">
-                <strong>{player.name}</strong>
-                {!player.qualified && (
-                  <small className="qualification-note">Not yet qualified for Top {kind}</small>
-                )}
-                <details className="stats-more">
-                  <summary>More stats</summary>
-                  <div className="stats-extra">
-                    {metrics.slice(5).map(([key, label]) => (
-                      <span key={key}>
-                        {label}: <strong>{show(player[key])}</strong>
-                      </span>
-                    ))}
-                    <span>
-                      Qualification:{' '}
-                      <strong>{player.qualified ? 'Qualified' : 'Not qualified'}</strong>
-                    </span>
-                  </div>
-                </details>
-              </td>
-              {metrics.map(([key], cellIndex) => (
-                <td className={cellIndex > 4 ? 'optional-stat' : ''} key={key}>
-                  {show(player[key])}
-                </td>
-              ))}
-            </tr>
-          ))}
-          {!rows.length && (
-            <tr>
-              <td colSpan={metrics.length + 2}>No {kind.toLowerCase()} figures recorded yet.</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-      <span className="sr-only">
-        {team.name} {kind.toLowerCase()} statistics
+    <article className="team-profile-match-row">
+      <div className="team-match-identities">
+        <div className="team-match-side">
+          <Avatar name={team.name} src={team.logo} kind="team" />
+          <strong>{team.name}</strong>
+        </div>
+        <span className="team-match-versus">vs</span>
+        <div className="team-match-side">
+          <Avatar
+            name={entry.opponent?.name || 'Opponent'}
+            src={entry.opponentProfile?.logo}
+            kind="team"
+          />
+          <strong>{entry.opponent?.name || 'Opponent'}</strong>
+        </div>
+      </div>
+      <div className="team-match-result-details">
+        <span className={`team-match-outcome ${entry.resultTone}`}>{entry.outcome}</span>
+        {entry.date && (
+          <time dateTime={entry.match.scheduledAt || entry.match.date}>{entry.date}</time>
+        )}
+        {entry.score && <span className="team-match-score">{entry.score}</span>}
+        {entry.margin && <span className="team-match-margin">{entry.margin}</span>}
+      </div>
+      <Link
+        className="team-match-open"
+        href={`/app/match/?id=${encodeURIComponent(entry.match.id)}`}
+        aria-label={`${entry.match.status === 'completed' ? 'View scorecard' : 'Open match'}: ${team.name} vs ${entry.opponent?.name || 'Opponent'}`}
+      >
+        {entry.match.status === 'completed' ? 'View scorecard' : 'Open match'}
+        <ArrowRight size={15} aria-hidden="true" />
+      </Link>
+    </article>
+  );
+}
+
+function TeamPerformerRow({ player, rank, kind, profile }) {
+  const name = profile?.name || player.name;
+  const figure =
+    kind === 'batting'
+      ? `${player.runs} runs · ${show(player.average)} average`
+      : `${player.wickets} wickets · ${show(player.economy)} economy`;
+  return (
+    <div className="team-performer-row">
+      <span className="team-performer-rank">{rank}</span>
+      <Avatar name={name} src={profile?.photo} />
+      <span className="team-performer-info">
+        <strong>{name}</strong>
+        <small>{figure}</small>
       </span>
     </div>
   );
 }
 
-export default function TeamStatistics({ team, data, onBack, session }) {
+function TeamSquadCard({ player, team }) {
+  const isCaptain = team.captain === player.id;
+  const isKeeper = team.keeper === player.id;
+  return (
+    <div className="team-squad-card">
+      <Avatar name={player.name} src={player.photo} />
+      <strong>{player.name}</strong>
+      <span>{player.role || 'Squad member'}</span>
+      {(isCaptain || isKeeper) && (
+        <div className="team-squad-badges">
+          {isCaptain && <small>Captain</small>}
+          {isKeeper && <small>Wicketkeeper</small>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlayerStatisticCard({ player, kind, profile }) {
+  const batting = kind === 'batting';
+  const name = profile?.name || player.name;
+  const mainStats = batting
+    ? [
+        ['Matches', player.matches],
+        ['Innings', player.innings],
+        ['Runs', player.runs],
+        ['Average', show(player.average)],
+      ]
+    : [
+        ['Matches', player.matches],
+        ['Overs', player.overs],
+        ['Wickets', player.wickets],
+        ['Economy', show(player.economy)],
+      ];
+  const secondaryStats = batting
+    ? [
+        ['Strike rate', show(player.strikeRate)],
+        ['Highest', show(player.highest)],
+        ['50s', player.fifties],
+        ['100s', player.hundreds],
+        ['4s', player.fours],
+        ['6s', player.sixes],
+      ]
+    : [
+        ['Average', show(player.bowlingAverage)],
+        ['Strike rate', show(player.bowlingStrikeRate)],
+        ['Best', show(player.bestFigures)],
+        ['Maidens', player.maidens],
+      ];
+
+  return (
+    <Link
+      className={`team-player-stat-card ${batting ? 'batting' : 'bowling'}`}
+      href={`/app/player/?id=${encodeURIComponent(player.id)}`}
+      aria-label={`View ${name}'s profile`}
+    >
+      <div className="team-player-stat-heading">
+        <Avatar name={name} src={profile?.photo} />
+        <span className="team-player-stat-identity">
+          <strong>{name}</strong>
+          <small>{profile?.role || 'Player'}</small>
+        </span>
+        <ArrowRight size={17} aria-hidden="true" />
+      </div>
+      <div className="team-player-stat-primary">
+        {mainStats.map(([label, value]) => (
+          <span key={label}>
+            <small>{label}</small>
+            <strong>{value}</strong>
+          </span>
+        ))}
+      </div>
+      <div className="team-player-stat-secondary">
+        {secondaryStats.map(([label, value]) => (
+          <span key={label}>
+            <small>{label}</small>
+            <strong>{value}</strong>
+          </span>
+        ))}
+      </div>
+    </Link>
+  );
+}
+
+function ProfileEmpty({ children }) {
+  return <p className="team-profile-empty">{children}</p>;
+}
+
+const recordIcons = [ChartNoAxesCombined, ChartNoAxesCombined, Star, Activity, CircleDot, Target];
+
+function TeamRecordCards({ records }) {
+  return (
+    <div className="team-profile-records-grid">
+      {records.map((record, index) => {
+        const RecordIcon = recordIcons[index];
+        return (
+          <article className="team-profile-record-card" key={record.title}>
+            <RecordIcon size={18} aria-hidden="true" />
+            <span>{record.title}</span>
+            <strong>{record.value}</strong>
+            {record.detail && <small>{record.detail}</small>}
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function TeamStatistics({ team, data, onBack, onEdit, session }) {
   const [tab, setTab] = useState('Overview');
   const [battingSort, setBattingSort] = useState('runs');
   const [bowlingSort, setBowlingSort] = useState('wickets');
@@ -142,6 +299,19 @@ export default function TeamStatistics({ team, data, onBack, session }) {
     () => teamStatistics(team.id, data.matches, data.innings, data.events),
     [team.id, data.matches, data.innings, data.events],
   );
+  const playerProfiles = useMemo(
+    () => new Map(data.players.map((player) => [player.id, player])),
+    [data.players],
+  );
+  const playerProfile = (player) =>
+    playerProfiles.get(player.id) || team.squad.find((member) => member.id === player.id);
+  const matchRows = useMemo(
+    () => getTeamMatchRows(team, data),
+    [team, data.matches, data.innings, data.events, data.teams],
+  );
+  const completedMatches = matchRows.filter((entry) => entry.match.status === 'completed');
+  const recentMatches = completedMatches.slice(0, 3);
+  const firstWin = [...completedMatches].reverse().find((entry) => entry.outcome === 'Won');
   const canShareTeamStats =
     !!session?.teamId &&
     ['owner', 'scorer'].includes(session.role) &&
@@ -161,6 +331,50 @@ export default function TeamStatistics({ team, data, onBack, session }) {
     stats.bowling.filter((player) => player.qualified && player.performanceScore !== null),
     'performanceScore',
   ).slice(0, 3);
+  const topRunScorer = sortStatistics(
+    stats.batting.filter((player) => player.runs > 0),
+    'runs',
+  )[0];
+  const highestScorer = sortStatistics(
+    stats.batting.filter((player) => player.highest !== null),
+    'highest',
+  )[0];
+  const mostWickets = sortStatistics(
+    stats.bowling.filter((player) => player.wickets > 0),
+    'wickets',
+  )[0];
+  const bestBowling = sortStatistics(
+    sortStatistics(
+      stats.bowling.filter((player) => player.bestRuns !== null),
+      'bestRuns',
+      'asc',
+    ),
+    'bestWickets',
+  )[0];
+  const recordCards = [
+    { title: 'Highest team score', value: show(stats.highest) },
+    { title: 'Lowest team score', value: show(stats.lowest) },
+    {
+      title: 'Highest individual score',
+      value: show(highestScorer?.highest),
+      detail: highestScorer?.name,
+    },
+    {
+      title: 'Most runs',
+      value: show(topRunScorer?.runs),
+      detail: topRunScorer?.name,
+    },
+    {
+      title: 'Most wickets',
+      value: show(mostWickets?.wickets),
+      detail: mostWickets?.name,
+    },
+    {
+      title: 'Best bowling figures',
+      value: show(bestBowling?.bestFigures),
+      detail: bestBowling?.name,
+    },
+  ];
   const comparePlayers = [
     ...new Map(
       [...team.squad, ...stats.batting, ...stats.bowling].map((player) => [player.id, player]),
@@ -360,37 +574,56 @@ export default function TeamStatistics({ team, data, onBack, session }) {
 
   return (
     <section className="team-statistics">
-      <div className="row team-stat-heading">
-        <div>
-          {onBack && (
-            <button className="text-button" onClick={onBack}>
-              <ArrowLeft size={17} /> Teams
-            </button>
-          )}
-          <div className="team-statistics-heading">
-            <Avatar name={team.name} src={team.logo} kind="team" className="team-avatar-small" />
-            <h2>{team.name} statistics</h2>
+      {onBack && (
+        <button className="team-profile-back" onClick={onBack}>
+          <ArrowLeft size={17} aria-hidden="true" /> Teams
+        </button>
+      )}
+      <header className="team-profile-hero">
+        <div className="team-profile-identity">
+          <Avatar name={team.name} src={team.logo} kind="team" className="team-profile-logo" />
+          <div className="team-profile-title">
+            <span className="team-profile-kicker">Team profile</span>
+            <h1 aria-label={`${team.name} statistics`}>{team.name}</h1>
+            <p>Team performance, squad and match history</p>
           </div>
         </div>
-        <div className="actions">
+        <div className="team-profile-actions">
+          {onEdit && (
+            <button type="button" className="button team-profile-edit-button" onClick={onEdit}>
+              Edit team
+            </button>
+          )}
           {canShareTeamStats && (
-            <ShareLinkManager
-              type="team"
-              resourceId={team.id}
-              resourceName={team.name}
-              buttonLabel="Share Team Stats"
-            />
+            <div className="team-profile-share">
+              <ShareLinkManager
+                type="team"
+                resourceId={team.id}
+                resourceName={team.name}
+                buttonLabel="Share Team Stats"
+              />
+            </div>
           )}
           <Button secondary onClick={exportTeamReport}>
-            <FileText size={16} /> Report PDF
+            <FileText size={16} aria-hidden="true" /> Report PDF
           </Button>
         </div>
-      </div>
-      <div className="tabs" aria-label={`${team.name} statistics`}>
-        {['Overview', 'Batting', 'Bowling', 'Compare'].map((name) => (
-          <button key={name} className={tab === name ? 'active' : ''} onClick={() => setTab(name)}>
-            {name}
-          </button>
+      </header>
+      <div className="team-stat-grid team-profile-stat-grid">
+        {[
+          { title: 'Matches played', value: stats.matches, Icon: CalendarDays },
+          { title: 'Wins', value: stats.won, Icon: Trophy },
+          { title: 'Losses', value: stats.lost, Icon: Target },
+          {
+            title: 'Win rate',
+            value: stats.winPercentage === null ? '—' : `${show(stats.winPercentage)}%`,
+            Icon: Percent,
+          },
+          { title: 'Runs scored', value: stats.runs, Icon: Activity },
+          { title: 'Wickets', value: stats.wickets, Icon: CircleDot },
+          { title: 'Highest score', value: show(stats.highest), Icon: Star },
+        ].map((metric) => (
+          <Metric key={metric.title} {...metric} />
         ))}
       </div>
       {exportError && (
@@ -412,211 +645,342 @@ export default function TeamStatistics({ team, data, onBack, session }) {
         </p>
       )}
 
-      {tab === 'Overview' && (
-        <>
-          <div className="team-stat-grid">
-            <Metric title="Matches played" value={stats.matches} />
-            <Metric title="Won" value={stats.won} />
-            <Metric title="Lost" value={stats.lost} />
-            <Metric title="Tied" value={stats.tied} />
-            <Metric title="No results" value={stats.noResults} />
-            <Metric title="Runs scored" value={stats.runs} />
-            <Metric title="Wickets taken" value={stats.wickets} />
-            <Metric
-              title="Win rate"
-              value={stats.winPercentage === null ? '—' : `${show(stats.winPercentage)}%`}
-            />
-            <Metric title="Highest completed score" value={show(stats.highest)} />
-            <Metric title="Lowest completed score" value={show(stats.lowest)} />
-          </div>
-          <div className="team-top-grid">
-            <section className="card">
-              <h3>Top Batters</h3>
-              {topBatters.length ? (
-                topBatters.map((player, index) => (
-                  <div className="leader-row" key={player.id}>
-                    <strong>
-                      {index + 1}. {player.name}
-                    </strong>
-                    <span>
-                      {show(player.performanceScore)} · {player.runs} runs
-                    </span>
+      <Tabs
+        id="team-profile-tabs"
+        label={`${team.name} profile sections`}
+        items={['Overview', 'Batting', 'Bowling', 'Match History', 'Compare']}
+        value={tab}
+        onChange={setTab}
+      />
+      <div
+        className="team-profile-tab-panel"
+        role="tabpanel"
+        id="team-profile-tabs-panel"
+        aria-labelledby={`team-profile-tabs-${tab}`}
+        tabIndex={0}
+      >
+        {tab === 'Overview' && (
+          <>
+            <div className="team-profile-overview-grid">
+              <section className="team-profile-panel">
+                <div className="team-profile-panel-heading">
+                  <h2>Recent matches</h2>
+                  <button type="button" onClick={() => setTab('Match History')}>
+                    See all <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </div>
+                {recentMatches.length ? (
+                  <div className="team-profile-match-list">
+                    {recentMatches.map((entry) => (
+                      <TeamMatchRow key={entry.match.id} entry={entry} team={team} />
+                    ))}
                   </div>
-                ))
+                ) : (
+                  <ProfileEmpty>
+                    No completed matches have been recorded for this team yet.
+                  </ProfileEmpty>
+                )}
+              </section>
+
+              <section className="team-profile-panel">
+                <div className="team-profile-panel-heading">
+                  <h2>Top performers</h2>
+                </div>
+                <div className="team-performer-groups">
+                  <section className="team-performer-group">
+                    <div className="team-performer-group-heading">
+                      <h3>Batting</h3>
+                      <button type="button" onClick={() => setTab('Batting')}>
+                        View all
+                      </button>
+                    </div>
+                    {topBatters.length ? (
+                      topBatters.map((player, index) => (
+                        <TeamPerformerRow
+                          key={player.id}
+                          player={player}
+                          rank={index + 1}
+                          kind="batting"
+                          profile={playerProfile(player)}
+                        />
+                      ))
+                    ) : (
+                      <ProfileEmpty>
+                        Not enough completed batting data to rank players yet.
+                      </ProfileEmpty>
+                    )}
+                  </section>
+                  <section className="team-performer-group">
+                    <div className="team-performer-group-heading">
+                      <h3>Bowling</h3>
+                      <button type="button" onClick={() => setTab('Bowling')}>
+                        View all
+                      </button>
+                    </div>
+                    {topBowlers.length ? (
+                      topBowlers.map((player, index) => (
+                        <TeamPerformerRow
+                          key={player.id}
+                          player={player}
+                          rank={index + 1}
+                          kind="bowling"
+                          profile={playerProfile(player)}
+                        />
+                      ))
+                    ) : (
+                      <ProfileEmpty>
+                        Not enough completed bowling data to rank players yet.
+                      </ProfileEmpty>
+                    )}
+                  </section>
+                </div>
+              </section>
+            </div>
+
+            <div className={`team-profile-lower-grid ${firstWin ? '' : 'single-column'}`}>
+              <section className="team-profile-panel">
+                <div className="team-profile-panel-heading">
+                  <h2>Team squad</h2>
+                  <span>
+                    {team.squad.length} {team.squad.length === 1 ? 'player' : 'players'}
+                  </span>
+                </div>
+                {team.squad.length ? (
+                  <div className="team-profile-squad-preview">
+                    {team.squad.map((player) => (
+                      <TeamSquadCard key={player.id} player={player} team={team} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="team-profile-empty team-profile-squad-empty">
+                    <p>No players are assigned to this team yet.</p>
+                    {onEdit && (
+                      <button type="button" onClick={onEdit}>
+                        Add players
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+
+              {firstWin && (
+                <aside className="team-journey-card">
+                  <span className="team-journey-icon" aria-hidden="true">
+                    <Trophy size={20} />
+                  </span>
+                  <span className="team-profile-kicker">Team journey</span>
+                  <h2>Earliest recorded win</h2>
+                  <p>vs {firstWin.opponent?.name || 'Opponent'}</p>
+                  {firstWin.date && (
+                    <time dateTime={firstWin.match.scheduledAt || firstWin.match.date}>
+                      {firstWin.date}
+                    </time>
+                  )}
+                </aside>
+              )}
+            </div>
+            <section className="team-profile-panel team-profile-records-panel">
+              <div className="team-profile-panel-heading">
+                <h2>Team records</h2>
+              </div>
+              {stats.matches ? (
+                <TeamRecordCards records={recordCards} />
               ) : (
-                <p className="help">Not enough completed batting data to rank players yet.</p>
+                <ProfileEmpty>
+                  No completed match records have been recorded for this team yet.
+                </ProfileEmpty>
               )}
             </section>
-            <section className="card">
-              <h3>Top Bowlers</h3>
-              <p className="help">
-                Crease Performance Score = wickets × 3 + dot-ball rate ÷ 10 − economy − bowling
-                average ÷ 10. Requires 2 innings, 12 legal balls and 2 wickets.
-              </p>
-              {topBowlers.length ? (
-                topBowlers.map((player, index) => (
-                  <div className="leader-row" key={player.id}>
-                    <strong>
-                      {index + 1}. {player.name}
-                    </strong>
-                    <span>
-                      {show(player.performanceScore)} · {player.wickets} wickets
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <p className="help">Not enough completed bowling data to rank players yet.</p>
-              )}
-            </section>
-          </div>
-        </>
-      )}
+          </>
+        )}
 
-      {tab === 'Batting' && (
-        <>
-          <div className="stats-toolbar">
-            <Select
-              label="Sort batting by"
-              value={battingSort}
-              onChange={(event) => setBattingSort(event.target.value)}
-              options={battingSorts.map(([id, name]) => ({ id, name }))}
-            />
-            <Button secondary onClick={() => exportTable('Batting', battingRows)}>
-              <Download size={16} /> CSV
-            </Button>
-          </div>
-          <p className="help">
-            Average = runs ÷ dismissals. Strike rate = runs ÷ balls × 100. Top ranking qualification
-            requires 2 innings and 20 balls faced.
-          </p>
-          <RankTable kind="Batting" rows={battingRows} team={team} />
-        </>
-      )}
-
-      {tab === 'Bowling' && (
-        <>
-          <div className="stats-toolbar">
-            <Select
-              label="Sort bowling by"
-              value={bowlingSort}
-              onChange={(event) => setBowlingSort(event.target.value)}
-              options={bowlingSorts.map(([id, name]) => ({ id, name }))}
-            />
-            <Button secondary onClick={() => exportTable('Bowling', bowlingRows)}>
-              <Download size={16} /> CSV
-            </Button>
-          </div>
-          <p className="help">
-            Overs use cricket notation. Economy = runs charged to the bowler ÷ legal balls × 6. Dot
-            balls have no runs charged to the bowler, including byes and leg-byes. Top ranking
-            qualification requires 2 innings, 12 legal balls and 2 wickets.
-          </p>
-          <RankTable kind="Bowling" rows={bowlingRows} team={team} />
-        </>
-      )}
-
-      {tab === 'Compare' && (
-        <>
-          {comparePlayers.length < 2 ? (
-            <p className="notice">Add at least two players to this squad to compare players.</p>
-          ) : (
-            <>
-              <div className="two-col">
-                <Select
-                  label="First player"
-                  value={selectedA}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setPlayerA(next);
-                    if (next === selectedB)
-                      setPlayerB(comparePlayers.find((player) => player.id !== next)?.id ?? '');
-                  }}
-                  options={comparePlayers}
-                />
-                <Select
-                  label="Second player"
-                  value={selectedB}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setPlayerB(next);
-                    if (next === selectedA)
-                      setPlayerA(comparePlayers.find((player) => player.id !== next)?.id ?? '');
-                  }}
-                  options={comparePlayers.filter((player) => player.id !== selectedA)}
-                />
+        {tab === 'Match History' && (
+          <section className="team-profile-panel">
+            <div className="team-profile-panel-heading">
+              <h2>Match history</h2>
+              <span>
+                {matchRows.length} {matchRows.length === 1 ? 'match' : 'matches'}
+              </span>
+            </div>
+            {matchRows.length ? (
+              <div className="team-profile-match-list">
+                {matchRows.map((entry) => (
+                  <TeamMatchRow key={entry.match.id} entry={entry} team={team} />
+                ))}
               </div>
-              <div className="comparison-table-wrap">
-                <table className="comparison-table">
-                  <thead>
-                    <tr>
-                      <th>Statistic</th>
-                      <th>{playerName(selectedA)}</th>
-                      <th>{playerName(selectedB)}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[
-                      ['Matches', 'matches', false, batterA?.matches, batterB?.matches],
-                      ['Runs', 'runs', false, batterA?.runs, batterB?.runs],
-                      ['Average', 'average', false, batterA?.average, batterB?.average],
-                      [
-                        'Strike rate',
-                        'strikeRate',
-                        false,
-                        batterA?.strikeRate,
-                        batterB?.strikeRate,
-                      ],
-                      ['Highest score', 'highest', false, batterA?.highest, batterB?.highest],
-                      ['Fours', 'fours', false, batterA?.fours, batterB?.fours],
-                      ['Sixes', 'sixes', false, batterA?.sixes, batterB?.sixes],
-                      ['Wickets', 'wickets', false, bowlerA?.wickets, bowlerB?.wickets],
-                      ['Economy', 'economy', true, bowlerA?.economy, bowlerB?.economy],
-                      [
-                        'Bowling average',
-                        'bowlingAverage',
-                        true,
-                        bowlerA?.bowlingAverage,
-                        bowlerB?.bowlingAverage,
-                      ],
-                      [
-                        'Bowling strike rate',
-                        'bowlingStrikeRate',
-                        true,
-                        bowlerA?.bowlingStrikeRate,
-                        bowlerB?.bowlingStrikeRate,
-                      ],
-                      ['Dot balls', 'dots', false, bowlerA?.dots, bowlerB?.dots],
-                      [
-                        'Best bowling',
-                        'bestFigures',
-                        null,
-                        bowlerA?.bestFigures,
-                        bowlerB?.bestFigures,
-                      ],
-                    ].map(([label, key, lower, a, b]) => {
-                      const better = lower === null ? null : compareStatistic(a, b, key, lower);
-                      return (
-                        <tr key={label}>
-                          <th>{label}</th>
-                          <td className={better === 'a' ? 'comparison-better' : ''}>{show(a)}</td>
-                          <td className={better === 'b' ? 'comparison-better' : ''}>{show(b)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <p className="help">
-                Highlighted figures are better for that measure. A dash means the figure is
-                undefined; close comparisons need more data.
-              </p>
-              <Button secondary onClick={exportComparison}>
-                <FileText size={16} /> Export comparison
+            ) : (
+              <ProfileEmpty>No matches have been recorded for this team yet.</ProfileEmpty>
+            )}
+          </section>
+        )}
+
+        {tab === 'Batting' && (
+          <>
+            <div className="stats-toolbar">
+              <Select
+                label="Sort batting by"
+                value={battingSort}
+                onChange={(event) => setBattingSort(event.target.value)}
+                options={battingSorts.map(([id, name]) => ({ id, name }))}
+              />
+              <Button secondary onClick={() => exportTable('Batting', battingRows)}>
+                <Download size={16} /> CSV
               </Button>
-            </>
-          )}
-        </>
-      )}
+            </div>
+            <div className="team-player-stat-grid">
+              {battingRows.length ? (
+                battingRows.map((player) => (
+                  <PlayerStatisticCard
+                    key={player.id}
+                    player={player}
+                    kind="batting"
+                    profile={playerProfile(player)}
+                  />
+                ))
+              ) : (
+                <ProfileEmpty>
+                  No batting figures have been recorded for this team yet.
+                </ProfileEmpty>
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === 'Bowling' && (
+          <>
+            <div className="stats-toolbar">
+              <Select
+                label="Sort bowling by"
+                value={bowlingSort}
+                onChange={(event) => setBowlingSort(event.target.value)}
+                options={bowlingSorts.map(([id, name]) => ({ id, name }))}
+              />
+              <Button secondary onClick={() => exportTable('Bowling', bowlingRows)}>
+                <Download size={16} /> CSV
+              </Button>
+            </div>
+            <div className="team-player-stat-grid">
+              {bowlingRows.length ? (
+                bowlingRows.map((player) => (
+                  <PlayerStatisticCard
+                    key={player.id}
+                    player={player}
+                    kind="bowling"
+                    profile={playerProfile(player)}
+                  />
+                ))
+              ) : (
+                <ProfileEmpty>
+                  No bowling figures have been recorded for this team yet.
+                </ProfileEmpty>
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === 'Compare' && (
+          <>
+            {comparePlayers.length < 2 ? (
+              <p className="notice">Add at least two players to this squad to compare players.</p>
+            ) : (
+              <>
+                <div className="two-col">
+                  <Select
+                    label="First player"
+                    value={selectedA}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setPlayerA(next);
+                      if (next === selectedB)
+                        setPlayerB(comparePlayers.find((player) => player.id !== next)?.id ?? '');
+                    }}
+                    options={comparePlayers}
+                  />
+                  <Select
+                    label="Second player"
+                    value={selectedB}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setPlayerB(next);
+                      if (next === selectedA)
+                        setPlayerA(comparePlayers.find((player) => player.id !== next)?.id ?? '');
+                    }}
+                    options={comparePlayers.filter((player) => player.id !== selectedA)}
+                  />
+                </div>
+                <div className="comparison-table-wrap">
+                  <table className="comparison-table">
+                    <thead>
+                      <tr>
+                        <th>Statistic</th>
+                        <th>{playerName(selectedA)}</th>
+                        <th>{playerName(selectedB)}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[
+                        ['Matches', 'matches', false, batterA?.matches, batterB?.matches],
+                        ['Runs', 'runs', false, batterA?.runs, batterB?.runs],
+                        ['Average', 'average', false, batterA?.average, batterB?.average],
+                        [
+                          'Strike rate',
+                          'strikeRate',
+                          false,
+                          batterA?.strikeRate,
+                          batterB?.strikeRate,
+                        ],
+                        ['Highest score', 'highest', false, batterA?.highest, batterB?.highest],
+                        ['Fours', 'fours', false, batterA?.fours, batterB?.fours],
+                        ['Sixes', 'sixes', false, batterA?.sixes, batterB?.sixes],
+                        ['Wickets', 'wickets', false, bowlerA?.wickets, bowlerB?.wickets],
+                        ['Economy', 'economy', true, bowlerA?.economy, bowlerB?.economy],
+                        [
+                          'Bowling average',
+                          'bowlingAverage',
+                          true,
+                          bowlerA?.bowlingAverage,
+                          bowlerB?.bowlingAverage,
+                        ],
+                        [
+                          'Bowling strike rate',
+                          'bowlingStrikeRate',
+                          true,
+                          bowlerA?.bowlingStrikeRate,
+                          bowlerB?.bowlingStrikeRate,
+                        ],
+                        ['Dot balls', 'dots', false, bowlerA?.dots, bowlerB?.dots],
+                        [
+                          'Best bowling',
+                          'bestFigures',
+                          null,
+                          bowlerA?.bestFigures,
+                          bowlerB?.bestFigures,
+                        ],
+                      ].map(([label, key, lower, a, b]) => {
+                        const better = lower === null ? null : compareStatistic(a, b, key, lower);
+                        return (
+                          <tr key={label}>
+                            <th>{label}</th>
+                            <td className={better === 'a' ? 'comparison-better' : ''}>{show(a)}</td>
+                            <td className={better === 'b' ? 'comparison-better' : ''}>{show(b)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="help">
+                  Highlighted figures are better for that measure. A dash means the figure is
+                  undefined; close comparisons need more data.
+                </p>
+                <Button secondary onClick={exportComparison}>
+                  <FileText size={16} /> Export comparison
+                </Button>
+              </>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }

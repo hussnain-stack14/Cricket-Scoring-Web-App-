@@ -1,12 +1,15 @@
 'use client';
+import { liveQuery } from 'dexie';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Link2, Share2, Trash2 } from 'lucide-react';
+import { db } from '../../lib/db';
 import { Button, Sheet } from '../ui';
 
-function sharingMessage(type, name) {
-  return type === 'match'
-    ? `Watch ${name} live on Crease! Follow the score here:`
-    : `Explore ${name}'s cricket team stats on Crease:`;
+function sharingMessage(type, name, matchStatus) {
+  if (type !== 'match') return `Explore ${name}'s cricket team stats on Crease:`;
+  return matchStatus === 'completed'
+    ? `Check out our match on Crease: ${name}. View the complete scorecard:`
+    : `Watch ${name} live on Crease! Follow the score here:`;
 }
 
 async function copyText(value, input) {
@@ -29,6 +32,8 @@ export default function ShareLinkManager({
   resourceId,
   resourceName,
   buttonLabel,
+  workspaceId,
+  matchStatus,
   allowCreate = true,
   onOpen,
 }) {
@@ -39,15 +44,64 @@ export default function ShareLinkManager({
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [nativeShareAvailable, setNativeShareAvailable] = useState(false);
+  const [matchSyncCheck, setMatchSyncCheck] = useState({
+    key: '',
+    pending: null,
+    error: false,
+  });
   const linkInput = useRef(null);
   const route = `/api/shares/${type}`;
   const identifier = type === 'match' ? 'matchId' : 'teamId';
-  const title = type === 'match' ? 'Share Live Match' : 'Share Team Stats';
-  const shareMessage = sharingMessage(type, resourceName);
+  const title =
+    type === 'match'
+      ? matchStatus === 'completed'
+        ? 'Share Match'
+        : 'Share Live Match'
+      : 'Share Team Stats';
+  const shareMessage = sharingMessage(type, resourceName, matchStatus);
+  const matchSyncKey = `${workspaceId || ''}:${resourceId}`;
+  const currentMatchSync =
+    matchSyncCheck.key === matchSyncKey ? matchSyncCheck : null;
+  const syncBlockReason =
+    type !== 'match' || matchStatus !== 'completed'
+      ? ''
+      : currentMatchSync?.error
+        ? 'Could not verify this match’s sync status. Sync the match and retry before sharing.'
+        : !currentMatchSync || currentMatchSync.pending === null
+          ? 'Checking that the latest match score is synced…'
+          : currentMatchSync.pending
+            ? 'This match has unsynced changes. Sync them before sharing the latest result. Existing links show the last synced scorecard.'
+            : '';
 
   useEffect(() => {
     setNativeShareAvailable(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   }, []);
+
+  useEffect(() => {
+    if (type !== 'match' || matchStatus !== 'completed') {
+      setMatchSyncCheck({ key: matchSyncKey, pending: false, error: false });
+      return undefined;
+    }
+    if (!workspaceId) {
+      setMatchSyncCheck({ key: matchSyncKey, pending: null, error: true });
+      return undefined;
+    }
+
+    setMatchSyncCheck({ key: matchSyncKey, pending: null, error: false });
+    const subscription = liveQuery(async () => {
+      const changes = await db.pendingChanges.where('workspaceId').equals(workspaceId).toArray();
+      return changes.some(
+        (change) =>
+          (change.table === 'matches' && change.recordId === resourceId) ||
+          (['innings', 'events', 'audits'].includes(change.table) &&
+            change.data?.matchId === resourceId),
+      );
+    }).subscribe({
+      next: (pending) => setMatchSyncCheck({ key: matchSyncKey, pending, error: false }),
+      error: () => setMatchSyncCheck({ key: matchSyncKey, pending: null, error: true }),
+    });
+    return () => subscription.unsubscribe();
+  }, [matchStatus, matchSyncKey, resourceId, type, workspaceId]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -79,6 +133,7 @@ export default function ShareLinkManager({
   }, [identifier, open, resourceId, route]);
 
   async function createLink() {
+    if (syncBlockReason) return;
     setLoading(true);
     setError('');
     setMessage('');
@@ -181,39 +236,60 @@ export default function ShareLinkManager({
                 {message}
               </p>
             )}
+            {syncBlockReason && (
+              <p className="notice" role="status">
+                {syncBlockReason}
+              </p>
+            )}
             {active && shareUrl ? (
               <>
-                <label className="share-link-field">
-                  <span>Public link</span>
-                  <input ref={linkInput} value={shareUrl} readOnly aria-label="Public sharing link" />
-                </label>
+                {syncBlockReason ? (
+                  <p className="share-link-empty">
+                    The active link reflects the last synced scorecard. Sync this match before
+                    sharing the link.
+                  </p>
+                ) : (
+                  <>
+                    <label className="share-link-field">
+                      <span>Public link</span>
+                      <input
+                        ref={linkInput}
+                        value={shareUrl}
+                        readOnly
+                        aria-label="Public sharing link"
+                      />
+                    </label>
+                    <div className="share-link-actions">
+                      <Button type="button" onClick={copyLink} disabled={loading}>
+                        <Copy size={16} aria-hidden="true" />
+                        Copy Link
+                      </Button>
+                      <a
+                        className="button secondary"
+                        href={`https://wa.me/?text=${encodeURIComponent(`${shareMessage} ${shareUrl}`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        WhatsApp
+                      </a>
+                      <a
+                        className="button secondary"
+                        href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Facebook
+                      </a>
+                      {nativeShareAvailable && (
+                        <Button secondary type="button" onClick={nativeShare} disabled={loading}>
+                          <Share2 size={16} aria-hidden="true" />
+                          Share…
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
                 <div className="share-link-actions">
-                  <Button type="button" onClick={copyLink} disabled={loading}>
-                    <Copy size={16} aria-hidden="true" />
-                    Copy Link
-                  </Button>
-                  <a
-                    className="button secondary"
-                    href={`https://wa.me/?text=${encodeURIComponent(`${shareMessage} ${shareUrl}`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    WhatsApp
-                  </a>
-                  <a
-                    className="button secondary"
-                    href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Facebook
-                  </a>
-                  {nativeShareAvailable && (
-                    <Button secondary type="button" onClick={nativeShare} disabled={loading}>
-                      <Share2 size={16} aria-hidden="true" />
-                      Share…
-                    </Button>
-                  )}
                   <Button
                     secondary
                     danger
@@ -232,13 +308,21 @@ export default function ShareLinkManager({
                   <p className="share-link-empty">
                     {allowCreate
                       ? 'No public link is active yet.'
-                      : 'No active public link. Sharing can only be started while the match is live.'}
+                      : 'No active public link. Sharing is not available for this item.'}
                   </p>
                 )}
                 {allowCreate && (
-                  <Button type="button" onClick={createLink} disabled={loading}>
+                  <Button
+                    type="button"
+                    onClick={createLink}
+                    disabled={loading || Boolean(syncBlockReason)}
+                  >
                     <Link2 size={16} aria-hidden="true" />
-                    {loading ? 'Creating…' : 'Create Public Link'}
+                    {loading
+                      ? 'Creating…'
+                      : syncBlockReason
+                        ? 'Sync match to continue'
+                        : 'Create Public Link'}
                   </Button>
                 )}
               </>
