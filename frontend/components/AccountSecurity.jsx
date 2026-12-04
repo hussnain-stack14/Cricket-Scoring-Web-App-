@@ -123,24 +123,18 @@ export default function AccountSecurity({ session, onTeamIdChanged }) {
   }
 
   return (
-    <section className="account-section account-security-section" id="security">
-      <span className="auth-kicker">
-        <Shield size={14} /> ACCOUNT SECURITY
-      </span>
-      <h2>Account security</h2>
+    <section className="account-section account-settings-card account-security-section" id="security">
+      <h2>Account Details</h2>
       <div className="security-account-summary">
         <div>
-          <span>Current Team Name</span>
+          <span>Team Name</span>
           <strong>{session.teamName}</strong>
         </div>
         <div>
-          <span>Current Team ID</span>
+          <span>Team ID</span>
           <strong>{session.teamId}</strong>
         </div>
       </div>
-      <p className="auth-field-hint">
-        Your team records and sync identity remain unchanged when you update sign-in credentials.
-      </p>
       <div className="actions">
         <button className="button secondary" type="button" onClick={() => openDialog('team-id')}>
           Edit Team ID

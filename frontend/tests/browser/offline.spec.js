@@ -14,10 +14,10 @@ test('fresh workspace, complete offline match, persistence, profile, backups and
   await page.getByLabel('Your scorer name').fill('Local scorer');
   await page.getByRole('button', { name: 'Get started' }).click();
   await page.goto('/app/more/');
-  if (!(await page.getByRole('heading', { name: 'Cloud sync & offline' }).isVisible()))
-    await page.getByRole('button', { name: /Cloud sync & offline/ }).click();
+  if (!(await page.getByRole('heading', { name: 'Offline & App' }).isVisible()))
+    await page.getByRole('button', { name: /Offline & App/ }).click();
   await expect(
-    page.getByRole('status').filter({ hasText: 'Ready to use offline' }),
+    page.getByRole('status').filter({ hasText: 'Available offline' }),
   ).toBeVisible({ timeout: 45000 });
   await page.goto('/app/');
   await expect(page.getByText('Your scorebook starts here')).toBeVisible();
@@ -296,16 +296,26 @@ test('fresh workspace, complete offline match, persistence, profile, backups and
   await teamReport.close();
 
   await page.goto('/app/more/');
-  await page.getByRole('button', { name: /Storage & backup/ }).click();
+  await page.getByRole('button', { name: /Storage & Backup/ }).click();
+  await expect(page.getByText('Saved on device', { exact: true })).toBeVisible();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export JSON backup' }).click();
+  await page.getByRole('button', { name: 'Export Backup' }).click();
   const download = await downloadPromise;
   const backupPath = await download.path();
-  await page.getByLabel('Import backup', { exact: true }).setInputFiles(backupPath);
-  await expect(page.getByRole('dialog')).toContainText('1 matches');
-  await page.getByRole('button', { name: 'Confirm replacement' }).click();
+  await expect(page.locator('.storage-backup-card .storage-feedback')).toContainText(
+    'Backup exported.',
+  );
+  await expect(page.getByText(/Last export:/)).toBeVisible();
+  await page.getByLabel('Import Backup', { exact: true }).setInputFiles(backupPath);
+  const importDialog = page.getByRole('dialog');
+  await expect(importDialog).toContainText('1 matches');
+  await expect(importDialog).toContainText('This will replace all records in this workspace.');
+  await page.getByRole('button', { name: 'Import and Replace' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByLabel('Import backup', { exact: true }).setInputFiles({
+  await expect(page.locator('.storage-backup-card .storage-feedback')).toContainText(
+    'Backup imported.',
+  );
+  await page.getByLabel('Import Backup', { exact: true }).setInputFiles({
     name: 'invalid.json',
     mimeType: 'application/json',
     buffer: Buffer.from('{"app":"bad"}'),
@@ -336,7 +346,7 @@ test('fresh workspace, complete offline match, persistence, profile, backups and
   // Install a new asset-cache version, prove it waits for an explicit safe update.
   await context.setOffline(false);
   await page.goto('/app/more/');
-  await page.getByRole('button', { name: /Cloud sync & offline/ }).click();
+  await page.getByRole('button', { name: /Offline & App/ }).click();
   const originalWorker = await readFile('public/sw.js', 'utf8');
   try {
     await writeFile(
@@ -473,8 +483,8 @@ test('fresh workspace, complete offline match, persistence, profile, backups and
         .getByRole('button', { name: 'Update now' })
         .click(),
     ]);
-    await page.getByRole('button', { name: /Cloud sync & offline/ }).click();
-    await expect(page.getByText(/^Ready to use offline\.?$/)).toBeVisible({ timeout: 30000 });
+    await page.getByRole('button', { name: /Offline & App/ }).click();
+    await expect(page.getByText(/^Available offline$/)).toBeVisible({ timeout: 30000 });
     const afterUpdate = await page.evaluate(async (id) => {
       const database = await new Promise((resolve, reject) => {
         const request = indexedDB.open('crease-local');
@@ -564,10 +574,30 @@ test('dashboard shell and navigation stay usable across phone, tablet, and deskt
   await expect(page).toHaveURL(/\/app\/more\/$/);
   await expect(page.getByRole('heading', { name: 'More' })).toBeVisible();
   await page.screenshot({ path: 'test-results/settings-mobile.png', fullPage: true });
-  await page.getByRole('button', { name: /Storage & backup/ }).click();
-  await expect(page.getByText(/Records stay in this browser profile unless linked/)).toBeVisible();
+  await page.getByRole('button', { name: /Storage & Backup/ }).click();
+  await expect(page.getByRole('heading', { name: 'Storage & Backup' })).toBeVisible();
+  await expect(page.getByText('Keep your cricket data safe.')).toBeVisible();
+  await expect(page.getByText('Saved on device', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Enable Storage Protection' }).click();
+  await expect(
+    page.locator(
+      '.storage-protection-card [role="status"], .storage-protection-card [role="alert"]',
+    ),
+  ).toBeVisible();
+  for (const width of [320, 375, 390, 430, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    if (width <= 640) {
+      const actions = await page.locator('.storage-backup-actions').boundingBox();
+      const exportButton = await page.getByRole('button', { name: 'Export Backup' }).boundingBox();
+      expect(exportButton?.width).toBeCloseTo(actions?.width ?? 0, 0);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: 'test-results/settings-storage-mobile.png', fullPage: true });
-  await page.getByRole('button', { name: 'All settings' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
   await expect(
     page.getByRole('link', { name: 'Statistics Explore team and player performance' }),
   ).toBeVisible();

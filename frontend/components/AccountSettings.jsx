@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
-import { Leaf, UserPlus, Trash2, Copy, Check, Shield, Link } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, Check, Copy, Trash2 } from 'lucide-react';
 import CreaseLogo from './CreaseLogo';
+import AppNavigation from './AppNavigation';
 import {
   activateAccountWorkspace,
   db,
@@ -15,16 +17,10 @@ import ScreenSkeleton from './Skeletons';
 import SignOutAction from './SignOutAction';
 import SyncStatus from './SyncStatus';
 import AccountSecurity from './AccountSecurity';
-import { inspectSync } from '../lib/syncDiagnostics';
 
 const ROLE_LABELS = { owner: 'Owner', scorer: 'Scorer', viewer: 'Viewer' };
-const ROLE_DESCRIPTIONS = {
-  owner: 'Full team management, password settings, member management.',
-  scorer: 'Create matches, record deliveries, manage scoring.',
-  viewer: 'View matches and statistics only.',
-};
-
 export default function AccountSettings() {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [syncMeta, setSyncMeta] = useState(null);
@@ -191,44 +187,6 @@ export default function AccountSettings() {
     if (session) loadMembers();
   }, [session, loadMembers]);
 
-  async function downloadSyncDiagnostics() {
-    try {
-      if (!workspaceId) throw new Error('The account workspace is not available.');
-      const report = await inspectSync(workspaceId);
-      // The endpoint is read-only and session-scoped. Keeping failures in the report lets a
-      // support comparison distinguish an unavailable cloud record from a local-only record.
-      report.cloudMatches = await Promise.all(
-        report.matches.map(async ({ matchId }) => {
-          try {
-            const response = await fetchWithTimeout(
-              `/api/sync/diagnostics?matchId=${encodeURIComponent(matchId)}`,
-              {
-                credentials: 'include',
-                headers: { 'X-Crease-Workspace': session?.workspaceKey || session?.teamId || '' },
-              },
-            );
-            const body = await response.json();
-            return response.ok ? body : { matchId, error: body.error || `HTTP ${response.status}` };
-          } catch {
-            return {
-              matchId,
-              error: 'Cloud diagnostic could not be reached; local evidence is retained.',
-            };
-          }
-        }),
-      );
-      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'crease-sync-diagnostics.json';
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Could not export sync diagnostics.');
-    }
-  }
-
   async function handleSync() {
     setSyncing(true);
     setActionError('');
@@ -392,305 +350,266 @@ export default function AccountSettings() {
   }
 
   return (
-    <div className="auth-shell">
-      <header className="auth-header">
-        <a className="auth-brand" href="/" aria-label="Crease home">
-          <CreaseLogo />
-        </a>
-        <a href="/app/" className="auth-header-app-link">
-          ← App
-        </a>
-      </header>
-
-      <main className="auth-main">
-        <div className="auth-hero" id="account-profile" style={{ marginBottom: '1.5rem' }}>
-          <span className="auth-kicker">
-            <Shield size={14} /> ACCOUNT SETTINGS
-          </span>
-          <h1>{session ? session.teamName : 'Team Account'}</h1>
-          {session && (
-            <p className="auth-team-id-display">
-              Team ID: <strong>{session.teamId}</strong>
-            </p>
-          )}
-        </div>
-
-        {!session ? (
-          <div className="auth-card">
-            <p>You are not signed in to a team account.</p>
-            <div className="auth-form-links" style={{ marginTop: '1rem' }}>
-              <a href="/account/login/">Sign in</a>
-              <a href="/account/register/">Create team account</a>
-            </div>
+    <div
+      className={`app app-shell account-settings-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+    >
+      <AppNavigation
+        screen="settings"
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((collapsed) => !collapsed)}
+      />
+      <div className="app-workspace">
+        <header className="account-settings-header">
+          <Link className="account-settings-brand" href="/app/" aria-label="Crease dashboard">
+            <CreaseLogo size="small" />
+          </Link>
+          <div className="account-settings-header-copy">
+            <Link href="/app/" className="settings-back">
+              <ArrowLeft size={17} aria-hidden="true" />
+              Back
+            </Link>
+            <h1>Account Settings</h1>
           </div>
-        ) : (
-          <>
-            {/* ─── Sync Status ─── */}
-            <section className="account-section">
-              <h2>Sync status</h2>
-              <SyncStatus
-                status={statusKey}
-                pending={pendingSync}
-                syncing={syncing}
-                lastSuccessfulSync={syncMeta?.lastSuccessfulSync}
-                error={syncMeta?.lastError}
-                onSync={handleSync}
-              />
-              <button
-                className="text-button"
-                type="button"
-                onClick={downloadSyncDiagnostics}
-                disabled={!workspaceId}
-              >
-                Export read-only sync diagnostics
-              </button>
-              <div>
-                {syncMeta?.lastSuccessfulSync && (
-                  <small>
-                    Last successful cloud sync:{' '}
-                    {new Date(syncMeta.lastSuccessfulSync).toLocaleString()}
-                  </small>
-                )}
+        </header>
+
+        <main className="app-content account-settings-main">
+          {!session ? (
+            <section className="account-section account-settings-card account-settings-login">
+              <h2>Team account</h2>
+              <p>You are not signed in to a team account.</p>
+              <div className="auth-form-links">
+                <a href="/account/login/">Sign in</a>
+                <a href="/account/register/">Create team account</a>
               </div>
-              {syncMeta?.lastError && (
-                <p className="auth-error" style={{ marginTop: '0.5rem' }}>
-                  {syncMeta.lastError}
-                </p>
-              )}
-              {conflicts.length > 0 && (
-                <div className="sync-conflicts">
-                  <h3>Resolve changes from another device</h3>
-                  <p>
-                    Choose which version to keep for each conflicting record. Your local version
-                    remains available until you choose.
-                  </p>
-                  {conflicts.map((conflict) => (
-                    <div
-                      className="sync-conflict-row"
-                      key={`${conflict.table}:${conflict.recordId}`}
-                    >
-                      <span>
-                        {conflict.table} · {conflict.recordId.slice(0, 8)}
-                      </span>
-                      <button
-                        className="button compact secondary"
-                        onClick={() => handleResolveConflict(conflict, 'local')}
-                        disabled={syncing}
-                      >
-                        Keep local
-                      </button>
-                      <button
-                        className="button compact secondary"
-                        onClick={() => handleResolveConflict(conflict, 'remote')}
-                        disabled={syncing}
-                      >
-                        Use server
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
             </section>
-
-            {session.role === 'owner' && (
-              <AccountSecurity
-                session={session}
-                onTeamIdChanged={(teamId) => setSession((current) => ({ ...current, teamId }))}
-              />
-            )}
-
-            {/* ─── Local Data Migration ─── */}
-            {session.role === 'owner' && migrateStep === null && (
-              <section className="account-section">
-                <h2>Link local data to this account</h2>
-                <p>
-                  Upload your existing local teams, players and matches to this team account so you
-                  can access them from other devices.
+          ) : (
+            <>
+              {actionError && (
+                <p className="auth-error account-settings-alert" role="alert">
+                  {actionError}
                 </p>
-                <p className="auth-field-hint">
-                  A backup of your current local data will be downloaded automatically before
-                  upload. Your local records will not be deleted.
-                </p>
-                {localWorkspaces.length > 0 ? (
-                  <>
-                    <label className="auth-field">
-                      <span>Choose a local workspace</span>
-                      <select
-                        value={migrateSourceId}
-                        onChange={(event) => setMigrateSourceId(event.target.value)}
-                      >
-                        {localWorkspaces.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button className="button secondary" onClick={previewMigrate}>
-                      <Link size={16} /> Preview and upload local data
-                    </button>
-                  </>
-                ) : (
-                  <p>No unlinked local workspaces are available to migrate.</p>
-                )}
-              </section>
-            )}
-            {migrateStep === 'preview' && migratePreview && (
-              <section className="account-section">
-                <h2>Preview: local data upload</h2>
-                <div className="auth-info-card">
-                  <p>
-                    <strong>Workspace:</strong> {migratePreview.workspace.name}
-                  </p>
-                  <p>
-                    {migratePreview.players} players · {migratePreview.teams} teams ·{' '}
-                    {migratePreview.matches} matches · {migratePreview.events} scoring events ·{' '}
-                    {migratePreview.audits} audit records
-                  </p>
-                  <p>
-                    A backup file will be downloaded to your device automatically before upload. Any
-                    records already on the server will not be overwritten.
-                  </p>
-                </div>
-                {migrateError && <p className="auth-error">{migrateError}</p>}
-                <div className="actions">
-                  <button className="button" onClick={confirmMigrate} disabled={migrateBusy}>
-                    {migrateBusy ? 'Uploading…' : 'Confirm upload'}
-                  </button>
-                  <button className="button secondary" onClick={() => setMigrateStep(null)}>
-                    Cancel
-                  </button>
-                </div>
-              </section>
-            )}
-            {migrateStep === 'done' && (
-              <section className="account-section">
-                <h2>Upload complete</h2>
-                <p>
-                  Your local data has been linked to this team account. It will now sync across your
-                  devices.
-                </p>
-                <button className="button secondary" onClick={() => setMigrateStep(null)}>
-                  Done
-                </button>
-              </section>
-            )}
-
-            {/* ─── Team Members ─── */}
-            {session.role === 'owner' && (
-              <section className="account-section">
-                <h2>Team members</h2>
-                <p>
-                  Invite scorers and viewers to access your team account with their own credentials.
-                  They don't need the owner password.
-                </p>
-
-                {membersLoading ? (
-                  <ScreenSkeleton screen="players" />
-                ) : (
-                  <div className="members-list">
-                    {members.map((m) => (
-                      <div className="member-row" key={m.memberId}>
-                        <div className="member-info">
-                          <strong>{m.displayName}</strong>
-                          <span className={`member-role-badge role-${m.role}`}>
-                            {ROLE_LABELS[m.role]}
-                          </span>
-                          {!m.activatedAt && (
-                            <span className="member-pending-badge">Invite pending</span>
-                          )}
-                        </div>
-                        {m.role !== 'owner' && (
+              )}
+              <div className="account-settings-grid">
+                <section className="account-section account-settings-card">
+                  <h2>Backup</h2>
+                  <SyncStatus
+                    status={statusKey}
+                    pending={pendingSync}
+                    syncing={syncing}
+                    lastSuccessfulSync={syncMeta?.lastSuccessfulSync}
+                    error={syncMeta?.lastError}
+                    onSync={handleSync}
+                    friendly
+                    minimal
+                  />
+                  {conflicts.length > 0 && (
+                    <div className="sync-conflicts">
+                      {conflicts.map((conflict) => (
+                        <div
+                          className="sync-conflict-row"
+                          key={`${conflict.table}:${conflict.recordId}`}
+                        >
+                          <span>A team record changed</span>
                           <button
-                            className="icon-button danger"
-                            onClick={() => handleRemoveMember(m.memberId)}
-                            aria-label={`Remove ${m.displayName}`}
+                            className="button compact secondary"
+                            onClick={() => handleResolveConflict(conflict, 'local')}
+                            disabled={syncing}
                           >
-                            <Trash2 size={16} />
+                            Keep This Version
                           </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <form className="auth-form" onSubmit={handleInvite} style={{ marginTop: '1.5rem' }}>
-                  <h3>Invite a new member</h3>
-                  {inviteError && <p className="auth-error">{inviteError}</p>}
-                  <div className="auth-field">
-                    <label htmlFor="inviteDisplayName">Display name</label>
-                    <input
-                      id="inviteDisplayName"
-                      type="text"
-                      value={inviteDisplayName}
-                      maxLength={100}
-                      required
-                      placeholder="e.g. Ali (Scorer)"
-                      onChange={(e) => setInviteDisplayName(e.target.value)}
-                    />
-                  </div>
-                  <div className="auth-field">
-                    <label htmlFor="inviteRole">Role</label>
-                    <select
-                      id="inviteRole"
-                      value={inviteRole}
-                      onChange={(e) => setInviteRole(e.target.value)}
-                    >
-                      <option value="scorer">Scorer — can score matches</option>
-                      <option value="viewer">Viewer — view only</option>
-                    </select>
-                    <p className="auth-field-hint">{ROLE_DESCRIPTIONS[inviteRole]}</p>
-                  </div>
-                  <div className="auth-field">
-                    <label htmlFor="inviteEmail">Email (optional)</label>
-                    <input
-                      id="inviteEmail"
-                      type="email"
-                      value={inviteEmail}
-                      placeholder="Send invite link by email"
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                    />
-                  </div>
-                  <button className="auth-submit" type="submit" disabled={inviteBusy}>
-                    <UserPlus size={16} /> {inviteBusy ? 'Creating invite…' : 'Create invite link'}
-                  </button>
-                </form>
-
-                {inviteResult && (
-                  <div className="auth-info-card" style={{ marginTop: '1rem' }}>
-                    <p>
-                      <strong>Invite link created!</strong>
-                    </p>
-                    <p>Share this link with your team member. It expires in 7 days.</p>
-                    <div className="auth-teamid-value" style={{ wordBreak: 'break-all' }}>
-                      <code style={{ fontSize: '0.8rem' }}>{inviteResult.inviteUrl}</code>
-                      <button
-                        className="auth-copy-btn"
-                        onClick={() => copyInviteLink(inviteResult.inviteUrl)}
-                        type="button"
-                      >
-                        {copiedInvite ? <Check size={14} /> : <Copy size={14} />}
-                        {copiedInvite ? 'Copied' : 'Copy'}
-                      </button>
+                          <button
+                            className="button compact secondary"
+                            onClick={() => handleResolveConflict(conflict, 'remote')}
+                            disabled={syncing}
+                          >
+                            Use New Version
+                          </button>
+                        </div>
+                      ))}
                     </div>
-                  </div>
-                )}
-              </section>
-            )}
+                  )}
+                </section>
 
-            {/* ─── Sign out ─── */}
-            <section className="account-section">
-              <h2>Sign out</h2>
-              <p>
-                Crease syncs your pending changes before asking for confirmation. Once confirmed,
-                this team&apos;s downloaded data is removed from this device; cloud records remain.
-              </p>
-              {actionError && <p className="auth-error">{actionError}</p>}
-              <SignOutAction workspaceId={workspaceId} />
-            </section>
-          </>
-        )}
-      </main>
+                {session.role === 'owner' && (
+                  <AccountSecurity
+                    session={session}
+                    onTeamIdChanged={(teamId) => setSession((current) => ({ ...current, teamId }))}
+                  />
+                )}
+
+                {session.role === 'owner' && (
+                  <section className="account-section account-settings-card">
+                    <h2>Import Team</h2>
+                    {migrateStep === null && (
+                      <>
+                        {localWorkspaces.length > 0 ? (
+                          <>
+                            <label className="auth-field">
+                              <span>Existing team</span>
+                              <select
+                                value={migrateSourceId}
+                                onChange={(event) => setMigrateSourceId(event.target.value)}
+                              >
+                                {localWorkspaces.map((item) => (
+                                  <option key={item.id} value={item.id}>
+                                    {item.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <button className="button" onClick={previewMigrate}>
+                              Import
+                            </button>
+                          </>
+                        ) : (
+                          <p className="account-settings-empty">
+                            No existing teams found.
+                          </p>
+                        )}
+                      </>
+                    )}
+                    {migrateStep === 'preview' && migratePreview && (
+                      <>
+                        <div className="auth-info-card account-settings-preview">
+                          <p><strong>Team:</strong> {migratePreview.workspace.name}</p>
+                          <p>
+                            {migratePreview.players} players · {migratePreview.teams} teams ·{' '}
+                            {migratePreview.matches} matches · {migratePreview.events} scoring
+                            events · {migratePreview.audits} audit records
+                          </p>
+                          <p>Backup saved first. Existing account data will be kept.</p>
+                        </div>
+                        {migrateError && <p className="auth-error" role="alert">{migrateError}</p>}
+                        <div className="actions">
+                          <button className="button" onClick={confirmMigrate} disabled={migrateBusy}>
+                            {migrateBusy ? 'Importing…' : 'Confirm Import'}
+                          </button>
+                          <button className="button secondary" onClick={() => setMigrateStep(null)}>
+                            Cancel
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {migrateStep === 'done' && (
+                      <div className="account-settings-success" role="status">
+                        <p>Import complete.</p>
+                        <button className="button secondary" onClick={() => setMigrateStep(null)}>
+                          Done
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {session.role === 'owner' && (
+                  <section className="account-section account-settings-card">
+                    <h2>Team Members</h2>
+                    {membersLoading ? (
+                      <p className="account-settings-loading" role="status">Loading…</p>
+                    ) : members.length > 0 ? (
+                      <div className="members-list">
+                        {members.map((m) => (
+                          <div className="member-row" key={m.memberId}>
+                            <div className="member-info">
+                              <strong>{m.displayName}</strong>
+                              <span className={`member-role-badge role-${m.role}`}>
+                                {ROLE_LABELS[m.role] || m.role}
+                              </span>
+                              {!m.activatedAt && (
+                                <span className="member-pending-badge">Invite pending</span>
+                              )}
+                            </div>
+                            {m.role !== 'owner' && (
+                              <button
+                                className="icon-button danger"
+                                onClick={() => handleRemoveMember(m.memberId)}
+                                aria-label={`Remove ${m.displayName}`}
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="account-settings-empty">No team members yet.</p>
+                    )}
+                  </section>
+                )}
+
+                {session.role === 'owner' && (
+                  <section className="account-section account-settings-card account-settings-invite">
+                    <h2>Invite Member</h2>
+                    <form className="account-settings-invite-form" onSubmit={handleInvite}>
+                      <div className="auth-field">
+                        <label htmlFor="inviteDisplayName">Name</label>
+                        <input
+                          id="inviteDisplayName"
+                          type="text"
+                          value={inviteDisplayName}
+                          maxLength={100}
+                          required
+                          placeholder="e.g. Alex Morgan"
+                          onChange={(e) => setInviteDisplayName(e.target.value)}
+                        />
+                      </div>
+                      <div className="auth-field">
+                        <label htmlFor="inviteRole">Role</label>
+                        <select
+                          id="inviteRole"
+                          value={inviteRole}
+                          onChange={(e) => setInviteRole(e.target.value)}
+                        >
+                          <option value="scorer">Scorer</option>
+                          <option value="viewer">Viewer</option>
+                        </select>
+                      </div>
+                      <div className="auth-field">
+                        <label htmlFor="inviteEmail">Email (optional)</label>
+                        <input
+                          id="inviteEmail"
+                          type="email"
+                          value={inviteEmail}
+                          placeholder="name@example.com"
+                          onChange={(e) => setInviteEmail(e.target.value)}
+                        />
+                      </div>
+                      <button className="button" type="submit" disabled={inviteBusy}>
+                        {inviteBusy ? 'Creating…' : 'Create Invite Link'}
+                      </button>
+                    </form>
+                    {inviteError && <p className="auth-error" role="alert">{inviteError}</p>}
+                    {inviteResult && (
+                      <div className="auth-info-card account-settings-invite-result" role="status">
+                        <p><strong>Link created. Expires in 7 days.</strong></p>
+                        <div className="auth-teamid-value">
+                          <code>{inviteResult.inviteUrl}</code>
+                          <button
+                            className="auth-copy-btn"
+                            onClick={() => copyInviteLink(inviteResult.inviteUrl)}
+                            type="button"
+                          >
+                            {copiedInvite ? <Check size={14} /> : <Copy size={14} />}
+                            {copiedInvite ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                <section className="account-section account-settings-card account-settings-signout">
+                  <div>
+                    <h2>Sign Out</h2>
+                    <p>Your team data stays on this device.</p>
+                  </div>
+                  <SignOutAction workspaceId={workspaceId} compact />
+                </section>
+              </div>
+            </>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

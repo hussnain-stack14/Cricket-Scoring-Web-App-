@@ -4,6 +4,7 @@ import { ArrowLeft, Download, FileText } from 'lucide-react';
 import { compareStatistic, sortStatistics, teamStatistics } from '../lib/statistics';
 import { downloadCsv, printReport } from '../lib/reports';
 import { Avatar, Button, Select } from './ui';
+import ShareLinkManager from './public/ShareLinkManager';
 
 const battingSorts = [
   ['runs', 'Most runs'],
@@ -130,7 +131,7 @@ function RankTable({ kind, rows, team }) {
   );
 }
 
-export default function TeamStatistics({ team, data, onBack }) {
+export default function TeamStatistics({ team, data, onBack, session }) {
   const [tab, setTab] = useState('Overview');
   const [battingSort, setBattingSort] = useState('runs');
   const [bowlingSort, setBowlingSort] = useState('wickets');
@@ -141,6 +142,10 @@ export default function TeamStatistics({ team, data, onBack }) {
     () => teamStatistics(team.id, data.matches, data.innings, data.events),
     [team.id, data.matches, data.innings, data.events],
   );
+  const canShareTeamStats =
+    !!session?.teamId &&
+    ['owner', 'scorer'].includes(session.role) &&
+    data.teams.some((item) => item.id === team.id);
   const sortDirection = (key) =>
     ['average', 'economy', 'bowlingAverage', 'bowlingStrikeRate'].includes(key) ? 'asc' : 'desc';
   const battingRows = sortStatistics(stats.batting, battingSort, sortDirection(battingSort));
@@ -368,6 +373,14 @@ export default function TeamStatistics({ team, data, onBack }) {
           </div>
         </div>
         <div className="actions">
+          {canShareTeamStats && (
+            <ShareLinkManager
+              type="team"
+              resourceId={team.id}
+              resourceName={team.name}
+              buttonLabel="Share Team Stats"
+            />
+          )}
           <Button secondary onClick={exportTeamReport}>
             <FileText size={16} /> Report PDF
           </Button>

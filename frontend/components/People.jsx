@@ -99,7 +99,12 @@ export default function People({ screen, w, data, run, error, session }) {
   }, [data.players, isTeam]);
   if (isTeam && statisticsTeam) {
     return (
-      <TeamStatistics team={statisticsTeam} data={data} onBack={() => setStatisticsTeam(null)} />
+      <TeamStatistics
+        team={statisticsTeam}
+        data={data}
+        session={session}
+        onBack={() => setStatisticsTeam(null)}
+      />
     );
   }
   function open(p = {}) {

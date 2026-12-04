@@ -9,6 +9,8 @@ export const accountSecurityAccountLimiter = { name: 'security-account', points:
 export const recoveryAccountLimiter = { name: 'recovery-account', points: 5, duration: 3600 };
 export const resetIpLimiter = { name: 'reset-ip', points: 20, duration: 900 };
 export const resetAccountLimiter = { name: 'reset-account', points: 8, duration: 900 };
+export const shareManagementLimiter = { name: 'share-management', points: 40, duration: 900 };
+export const publicShareReadLimiter = { name: 'public-share-read', points: 180, duration: 300 };
 export async function checkRateLimit(limiter, key) {
   try {
     await connectDB();

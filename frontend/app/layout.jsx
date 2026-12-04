@@ -41,7 +41,7 @@ export const viewport = {
 export default function Layout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body>
+      <body suppressHydrationWarning>
         <InlineScript
           id="crease-theme-init"
           code="try{const t=localStorage.getItem('crease-theme');if(t==='red-ball'||t==='blue')document.documentElement.dataset.theme=t}catch(e){}"

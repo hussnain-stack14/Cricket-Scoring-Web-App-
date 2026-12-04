@@ -1063,6 +1063,24 @@ export async function clearAccountWorkspace(workspaceId, signOutToken) {
     },
   );
 }
+export async function preserveAccountWorkspaceAfterSignOut(workspaceId, signOutToken) {
+  return db.transaction('rw', db.syncMeta, db.pendingChanges, db.appState, async () => {
+    const meta = await db.syncMeta.get(workspaceId);
+    if (!meta?.teamId || meta.signOutLock?.id !== signOutToken)
+      throw new Error('The account sign out could not be verified. Retry sign out.');
+    if (meta.syncLock?.expiresAt > Date.now())
+      throw new Error('Synchronization is still running. Retry sign out shortly.');
+    must(meta.signOutLock.expiresAt > Date.now(), 'Sign out expired. Retry synchronization.');
+    must(
+      !(await db.pendingChanges.where({ workspaceId }).count()) && !meta.conflicts?.length,
+      'Unsynced changes must be acknowledged before signing out.',
+    );
+    const { signOutLock: _signOutLock, ...rest } = meta;
+    await db.syncMeta.put(rest);
+    const active = await db.appState.get('active-workspace');
+    if (active?.workspaceId === workspaceId) await db.appState.delete(active.id);
+  });
+}
 
 // Preserve local snapshots and cloud tombstones; statistics use only active records.
 export async function deleteMatch(workspaceId, id) {

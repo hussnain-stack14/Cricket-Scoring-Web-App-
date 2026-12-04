@@ -163,6 +163,27 @@ RankingSnapshotSchema.index(
 );
 RankingSnapshotSchema.index({ teamId: 1, playerId: 1, category: 1, snapshotDate: 1 });
 
+const PublicShareLinkSchema = new mongoose.Schema(
+  {
+    type: { type: String, required: true, enum: ['match', 'team'] },
+    teamId: { type: String, required: true },
+    resourceId: { type: String, required: true },
+    tokenHash: { type: String, required: true, unique: true },
+    tokenCiphertext: { type: String, required: true },
+    activeKey: { type: String },
+    createdByMemberId: { type: String, required: true },
+    createdAt: { type: Date, default: Date.now },
+    revokedAt: { type: Date, default: null },
+    expiresAt: { type: Date, default: null },
+  },
+  { collection: 'publicShareLinks' },
+);
+PublicShareLinkSchema.index(
+  { activeKey: 1 },
+  { unique: true, partialFilterExpression: { activeKey: { $type: 'string' } } },
+);
+PublicShareLinkSchema.index({ teamId: 1, type: 1, resourceId: 1, revokedAt: 1 });
+
 // ─── Export models (guard against re-compile in hot-reload) ──────────────────
 export const TeamAccount =
   mongoose.models.TeamAccount || mongoose.model('TeamAccount', TeamAccountSchema);
@@ -180,3 +201,6 @@ export const SessionRevocation =
 
 export const RankingSnapshot =
   mongoose.models.RankingSnapshot || mongoose.model('RankingSnapshot', RankingSnapshotSchema);
+
+export const PublicShareLink =
+  mongoose.models.PublicShareLink || mongoose.model('PublicShareLink', PublicShareLinkSchema);

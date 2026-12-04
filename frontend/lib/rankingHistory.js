@@ -10,12 +10,29 @@ export function utcSnapshotDate(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
-export function teamRankingLeaders(data, teamId) {
-  const totals = playerTotals(data, { teamId });
+export function workspaceRankingLeaders(data) {
+  const totals = playerTotals(data);
   return Object.entries(rankingSnapshotCategories).map(([category, metric]) => {
     const leader = rankPlayers(totals, category, metric, defaultQualification)[0];
     return { category, metric, playerId: leader?.id || null };
   });
+}
+
+export async function upsertDailyTeamSnapshot(model, snapshot) {
+  const filter = {
+    snapshotDate: snapshot.snapshotDate,
+    scope: 'team',
+    teamId: snapshot.teamId,
+    category: snapshot.category,
+  };
+  try {
+    const result = await model.updateOne(filter, { $setOnInsert: snapshot }, { upsert: true });
+    return Number(result.upsertedCount || 0);
+  } catch (error) {
+    if (error?.code !== 11000) throw error;
+    if (await model.exists(filter)) return 0;
+    throw error;
+  }
 }
 
 function consecutiveDays(dates) {
@@ -32,31 +49,18 @@ function consecutiveDays(dates) {
   return { current: run, longest };
 }
 
-function periods(dates) {
-  const ordered = [...new Set(dates)].sort();
-  if (!ordered.length) return [];
-  const result = [];
-  let start = ordered[0];
-  let end = ordered[0];
-  let days = 1;
-  for (let index = 1; index < ordered.length; index++) {
-    const previous = Date.parse(`${ordered[index - 1]}T00:00:00.000Z`);
-    const current = Date.parse(`${ordered[index]}T00:00:00.000Z`);
-    if (current - previous === 86400000) {
-      end = ordered[index];
-      days++;
-    } else {
-      result.push({ start, end, days });
-      start = ordered[index];
-      end = ordered[index];
-      days = 1;
-    }
+function monthlyHistory(dates) {
+  const counts = new Map();
+  for (const date of new Set(dates)) {
+    const month = date.slice(0, 7);
+    counts.set(month, (counts.get(month) || 0) + 1);
   }
-  result.push({ start, end, days });
-  return result;
+  return [...counts]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([month, days]) => ({ month, days }));
 }
 
-export function no1Legacy(snapshots, playerId) {
+export function no1Legacy(snapshots, playerId, asOfDate = utcSnapshotDate()) {
   return Object.keys(rankingSnapshotCategories).map((category) => {
     const categorySnapshots = snapshots.filter((snapshot) => snapshot.category === category);
     const playerSnapshots = categorySnapshots.filter((snapshot) => snapshot.playerId === playerId);
@@ -71,11 +75,13 @@ export function no1Legacy(snapshots, playerId) {
       category,
       totalDays: dates.length,
       currentStreak:
-        latestCategoryDate && dates.at(-1) === latestCategoryDate ? streaks.current : 0,
+        latestCategoryDate === asOfDate && dates.at(-1) === latestCategoryDate
+          ? streaks.current
+          : 0,
       longestStreak: streaks.longest,
       firstDate: dates[0] || null,
       latestDate: dates.at(-1) || null,
-      periods: periods(dates),
+      monthlyHistory: monthlyHistory(dates),
     };
   });
 }

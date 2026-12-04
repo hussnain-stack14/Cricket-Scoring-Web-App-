@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Sheet } from './ui';
 import { inspectSync } from '../lib/syncDiagnostics';
 import { LogOut } from 'lucide-react';
-import { clearAccountWorkspace, db, exportBackup } from '../lib/db';
+import { db, exportBackup, preserveAccountWorkspaceAfterSignOut } from '../lib/db';
 import {
   beginSignOut,
   cancelSignOut,
@@ -218,7 +218,7 @@ export default function SignOutAction({ workspaceId, compact = false, onOpen, re
         await logoutTeamSession(workspaceId);
         setSessionInvalidated(true);
       }
-      await clearAccountWorkspace(workspaceId, signOutToken);
+      await preserveAccountWorkspaceAfterSignOut(workspaceId, signOutToken);
       rememberSignOutToken(null);
       if (typeof BroadcastChannel !== 'undefined') {
         const channel = new BroadcastChannel('crease-account-session');
@@ -275,9 +275,8 @@ export default function SignOutAction({ workspaceId, compact = false, onOpen, re
           {ready ? (
             <>
               <p>
-                Are you sure you want to sign out? Your team data is safely synchronized. Signing
-                out will remove this team&apos;s downloaded data from this device. Your cloud records
-                will remain available when you sign in again.
+                Are you sure you want to sign out? Your team data is synchronized and its local
+                records will remain on this device. Sign in again to continue using this account.
               </p>
               <p role="status">All changes synced</p>
             </>

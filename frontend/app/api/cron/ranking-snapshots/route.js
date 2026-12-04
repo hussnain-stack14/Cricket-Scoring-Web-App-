@@ -2,7 +2,11 @@ import { NextResponse } from 'next/server';
 import { connectDB } from '../../../../lib/server/db';
 import { RankingSnapshot, SyncRecord, TeamAccount } from '../../../../lib/server/models';
 import { RATING_ENGINE_VERSION } from '../../../../lib/leaderboards';
-import { teamRankingLeaders, utcSnapshotDate } from '../../../../lib/rankingHistory';
+import {
+  upsertDailyTeamSnapshot,
+  utcSnapshotDate,
+  workspaceRankingLeaders,
+} from '../../../../lib/rankingHistory';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,22 +37,15 @@ export async function GET(request) {
       { teamId: account.teamId, table: { $in: rankingTables }, deletedAt: null },
       { table: 1, data: 1, _id: 0 },
     ).lean();
-    const leaders = teamRankingLeaders(workspaceData(records), account.teamId);
+    const leaders = workspaceRankingLeaders(workspaceData(records));
     for (const leader of leaders) {
-      const result = await RankingSnapshot.updateOne(
-        { snapshotDate, scope: 'team', teamId: account.teamId, category: leader.category },
-        {
-          $setOnInsert: {
-            ...leader,
-            snapshotDate,
-            scope: 'team',
-            teamId: account.teamId,
-            engineVersion: RATING_ENGINE_VERSION,
-          },
-        },
-        { upsert: true },
-      );
-      created += Number(result.upsertedCount || 0);
+      created += await upsertDailyTeamSnapshot(RankingSnapshot, {
+        ...leader,
+        snapshotDate,
+        scope: 'team',
+        teamId: account.teamId,
+        engineVersion: RATING_ENGINE_VERSION,
+      });
     }
   }
   return NextResponse.json({

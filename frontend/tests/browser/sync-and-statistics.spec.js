@@ -166,7 +166,7 @@ test('offline and installation settings remain readable and contained across vie
 }) => {
   await workspace(page);
   await page.goto('/app/more/');
-  await page.getByRole('button', { name: /Cloud sync & offline/ }).click();
+  await page.getByRole('button', { name: /Offline & App/ }).click();
   for (const width of [320, 360, 390, 414, 768, 1440]) {
     await page.setViewportSize({ width, height: 860 });
     for (const theme of ['green', 'red-ball', 'blue']) {
@@ -174,12 +174,14 @@ test('offline and installation settings remain readable and contained across vie
         if (nextTheme === 'green') document.documentElement.removeAttribute('data-theme');
         else document.documentElement.setAttribute('data-theme', nextTheme);
       }, theme);
-      const card = page.getByRole('heading', { name: 'Offline & installation' }).locator('..');
+      const card = page.locator('.offline-settings-card');
       await expect(card).toBeVisible();
       await expect(card.getByRole('status')).toBeVisible();
-      for (const name of ['Retry Preparation', 'Check for Updates', 'Install Crease']) {
-        await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
-      }
+      await expect(card.getByRole('heading', { name: 'Use Crease Offline' })).toBeVisible();
+      await expect(card.getByRole('button', { name: /^(Install App|Installed)$/ })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Check for Updates' })).toBeVisible();
+      await expect(card.getByText('How to Install')).toBeVisible();
+      await expect(card.locator('details[open]')).toHaveCount(0);
       const bounds = await card.evaluate((element) => {
         const rect = element.getBoundingClientRect();
         return { left: rect.left, right: rect.right, width: rect.width, viewport: innerWidth };
@@ -196,6 +198,126 @@ test('offline and installation settings remain readable and contained across vie
   await page.screenshot({ path: 'test-results/offline-settings-mobile.png', fullPage: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({ path: 'test-results/offline-settings-desktop.png', fullPage: true });
+});
+
+test('About explains Crease and its supported rules in a compact responsive layout', async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.goto('/app/more/');
+  await page.getByRole('button', { name: /About Crease/ }).click();
+
+  await expect(page.getByRole('heading', { name: 'About Crease', exact: true })).toBeVisible();
+  await expect(page.getByText('Your game, recorded.')).toBeVisible();
+  await expect(
+    page.getByText(
+      'Crease makes cricket scoring simple. Record matches, manage teams, track players and explore match statistics.',
+    ),
+  ).toBeVisible();
+  for (const feature of ['Manage Teams', 'Score Matches', 'Track Statistics', 'Sync Your Data']) {
+    await expect(page.getByRole('heading', { name: feature })).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: 'Cricket Rules' })).toBeVisible();
+  const rules = page.locator('.about-supported-rules');
+  await expect(rules.locator('summary')).toHaveText('View Supported Rules');
+  await expect(rules).not.toHaveAttribute('open', '');
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const columnCount = await page
+      .locator('.about-feature-grid')
+      .evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+    expect(columnCount).toBe(width > 640 ? 2 : 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+
+  await rules.locator('summary').click();
+  await expect(rules).toContainText('Retired hurt or out');
+  await expect(rules).toContainText('DLS');
+  await expect(rules).toContainText('run out');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { name: 'About Crease', exact: true })).toHaveCount(0);
+});
+
+test('Team Account keeps sync, account links, profile editing, and sign out organized', async ({
+  page,
+}) => {
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        authenticated: true,
+        teamId: 'CRS-123456',
+        workspaceKey: 'CRS-123456',
+        teamName: 'Demo Team',
+        memberId: 'owner-member',
+        role: 'owner',
+      }),
+    }),
+  );
+  await page.route('**/api/team/members', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ members: [] }),
+    }),
+  );
+  await page.route('**/api/sync/push', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ applied: [], rejected: [], pushedAt: new Date().toISOString() }),
+    }),
+  );
+  await page.route('**/api/sync/pull**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [], pulledAt: new Date().toISOString(), hasMore: false }),
+    }),
+  );
+  await page.goto('/app/more/');
+  await page.getByRole('button', { name: /Team Account/ }).click();
+
+  await expect(page.getByRole('heading', { name: 'Team Account', exact: true })).toBeVisible();
+  await expect(page.getByText('Demo Team', { exact: true })).toBeVisible();
+  await expect(page.getByText('CRS-123456', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sync Now' })).toBeVisible();
+  await expect(page.getByText(/Last sync/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Account Settings' })).toHaveAttribute(
+    'href',
+    '/account/settings/',
+  );
+  await expect(page.getByRole('link', { name: 'Security' })).toHaveAttribute(
+    'href',
+    '/account/settings/#security',
+  );
+  await expect(page.getByRole('heading', { name: 'Your Profile' })).toBeVisible();
+  await page.getByLabel('Display Name').fill('Nadia Khan');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByLabel('Display Name')).toHaveValue('Nadia Khan');
+  await expect(page.getByRole('heading', { name: 'Sign Out' })).toBeVisible();
+  await expect(page.locator('.team-account-signout .signout-link')).toBeVisible();
+  await page.locator('.team-account-signout .signout-link').click();
+  const signOutDialog = page.getByRole('dialog', { name: 'Sign out of Crease?' });
+  await expect(signOutDialog).toBeVisible();
+  await signOutDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(signOutDialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Team Account', exact: true })).toBeVisible();
+
+  for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const columns = await page
+      .locator('.team-account-layout')
+      .evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+    expect(columns).toBe(width <= 640 ? 1 : 2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
 });
 
 test('statistics shows compact offline-ready Top 20 controls without desktop overflow', async ({

@@ -23,6 +23,28 @@ const STATUS_DETAILS = {
   unauthenticated: 'Sign in to synchronize this device with your account.',
 };
 
+const FRIENDLY_STATUS_LABELS = {
+  synced: 'All data is backed up',
+  pending: 'Changes waiting for backup',
+  incomplete: 'Backup incomplete',
+  conflict: 'Changes need review',
+  attention: 'Backup needs attention',
+  offline: 'No internet connection',
+  syncing: 'Backing up your data',
+  unauthenticated: 'Sign in to back up',
+};
+
+const FRIENDLY_STATUS_DETAILS = {
+  incomplete: 'A match is waiting for its full scorecard. It will try again automatically.',
+  conflict: 'Both versions are kept until you choose which one to use.',
+  attention: 'Your data is still saved here. Try again when you are connected.',
+  offline: 'Your data stays available on this device. Reconnect to back it up.',
+  pending: 'Your changes are saved here and waiting to be backed up.',
+  syncing: 'Your changes are being backed up.',
+  synced: 'Your data is saved on this device and backed up.',
+  unauthenticated: 'Sign in to back up this device’s data to your team account.',
+};
+
 const STATUS_ICONS = {
   synced: CheckCircle2,
   pending: Cloud,
@@ -34,9 +56,9 @@ const STATUS_ICONS = {
   unauthenticated: Shield,
 };
 
-function timestamp(value) {
+function timestamp(value, fallback = 'Not synced yet') {
   const parsed = value ? new Date(value) : null;
-  return parsed && !Number.isNaN(parsed.getTime()) ? parsed.toLocaleString() : 'Not synced yet';
+  return parsed && !Number.isNaN(parsed.getTime()) ? parsed.toLocaleString() : fallback;
 }
 
 export default function SyncStatus({
@@ -50,8 +72,14 @@ export default function SyncStatus({
   variant = 'inline',
   online = true,
   offlineReady = false,
+  friendly = false,
+  minimal = false,
+  showLastSync = false,
+  syncActionLabel,
 }) {
-  const key = SYNC_STATUS_LABELS[status] ? status : 'attention';
+  const labels = friendly ? FRIENDLY_STATUS_LABELS : SYNC_STATUS_LABELS;
+  const details = friendly ? FRIENDLY_STATUS_DETAILS : STATUS_DETAILS;
+  const key = labels[status] ? status : 'attention';
   const Icon = STATUS_ICONS[key];
   const manualSyncAvailable = typeof onSync === 'function' && key !== 'unauthenticated';
   const syncDisabled = !online || syncing || key === 'unauthenticated' || key === 'offline';
@@ -67,7 +95,7 @@ export default function SyncStatus({
             <strong>Sync &amp; offline</strong>
             <small>{offlineReady ? 'Offline scoring ready' : 'Offline setup in progress'}</small>
           </span>
-          <span className={`sync-popover-badge sync-badge-${key}`}>{SYNC_STATUS_LABELS[key]}</span>
+          <span className={`sync-popover-badge sync-badge-${key}`}>{labels[key]}</span>
         </header>
 
         <dl className="sync-popover-details">
@@ -101,24 +129,59 @@ export default function SyncStatus({
         <p className="sync-popover-footer" id={!online ? 'sync-offline-help' : undefined}>
           {!online && manualSyncAvailable
             ? 'Cloud sync requires an internet connection. Your local changes remain safe.'
-            : STATUS_DETAILS[key]}
+            : details[key]}
         </p>
       </section>
+    );
+  }
+
+  if (minimal) {
+    return (
+      <div className={`sync-status-bar sync-${key} sync-status-minimal`}>
+        <span className="sync-status-label">{labels[key]}</span>
+        <small>
+          Last backup {timestamp(lastSuccessfulSync, 'Not yet')}
+        </small>
+        {error && <small role="alert">{error}</small>}
+        {manualSyncAvailable && (
+          <button
+            className="button"
+            type="button"
+            onClick={onSync}
+            disabled={syncDisabled}
+          >
+            {syncing ? 'Backing up…' : 'Backup Now'}
+          </button>
+        )}
+      </div>
     );
   }
 
   return (
     <div className={`sync-status-bar sync-${key} ${compact ? 'sync-status-compact' : ''}`}>
       <Icon size={16} className={syncing || key === 'syncing' ? 'spin' : ''} />
-      <span>{SYNC_STATUS_LABELS[key]}</span>
-      {pending > 0 && <small>{pending} pending</small>}
-      {!compact && <small>{key === 'offline' ? 'Offline scoring ready' : 'Offline Ready'}</small>}
-      {!compact && STATUS_DETAILS[key] && <small>{STATUS_DETAILS[key]}</small>}
-      {!compact && lastSuccessfulSync && <small>Last cloud sync {timestamp(lastSuccessfulSync)}</small>}
+      <span>{labels[key]}</span>
+      {pending > 0 && (
+        <small>{friendly ? `${pending} changes waiting` : `${pending} pending`}</small>
+      )}
+      {!compact && (
+        <small>{friendly ? 'Available offline' : key === 'offline' ? 'Offline scoring ready' : 'Offline Ready'}</small>
+      )}
+      {!compact && details[key] && <small>{details[key]}</small>}
+      {(showLastSync || (!compact && lastSuccessfulSync)) && (
+        <small className="sync-status-last">
+          {showLastSync ? 'Last sync' : friendly ? 'Last backup' : 'Last cloud sync'}{' '}
+          {timestamp(lastSuccessfulSync)}
+        </small>
+      )}
       {!compact && error && <small role="alert">{error}</small>}
       {manualSyncAvailable && (
         <button className="button compact secondary" type="button" onClick={onSync} disabled={syncDisabled}>
-          {syncing ? 'Syncing…' : 'Sync now'}
+          {syncing
+            ? friendly
+              ? 'Backing up…'
+              : 'Syncing…'
+            : syncActionLabel || (friendly ? 'Back up now' : 'Sync now')}
         </button>
       )}
     </div>

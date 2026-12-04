@@ -79,7 +79,7 @@ function RankingCard({ player, category, label, no1Days }) {
         ? 'bowlingPerformance'
         : 'allRounderRating';
   const no1Value = no1Days?.[no1Category];
-  const no1Total = Number.isInteger(no1Value) && no1Value > 1 ? no1Value : null;
+  const no1Total = Number.isInteger(no1Value) && no1Value > 0 ? no1Value : null;
   const primary =
     category === 'Batters'
       ? [`${display(player.runs)} runs`, 'Batting Performance']
@@ -174,7 +174,7 @@ function RankingCard({ player, category, label, no1Days }) {
     </Link>
   );
 }
-export default function Statistics({ data }) {
+export default function Statistics({ data, session }) {
   const [category, setCategory] = useState('Batters'),
     [metric, setMetric] = useState('battingPerformance'),
     [teamId, setTeamId] = useState(''),
@@ -319,6 +319,7 @@ export default function Statistics({ data }) {
                     .filter(Boolean),
                 }}
                 data={data}
+                session={session}
               />
             </>
           ) : (

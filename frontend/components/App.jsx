@@ -6,16 +6,12 @@ import {
   Users,
   UserRound,
   EllipsisVertical,
-  Settings as SettingsIcon,
-  Home,
   Plus,
   ArrowUpRight,
   LayoutDashboard,
   CalendarDays,
   ChartNoAxesCombined,
   FileText,
-  PanelLeftClose,
-  PanelLeftOpen,
   Play,
   Clock3,
   CheckCircle2,
@@ -60,6 +56,7 @@ import CreaseLogo from './CreaseLogo';
 import { DownloadScorecardButton } from './ReportActions';
 import TeamAccountMenu from './TeamAccountMenu';
 import { PWA_INSTALL_EVENT } from './PwaInstallCapture';
+import AppNavigation from './AppNavigation';
 
 function readStartupSplashState() {
   if (typeof window === 'undefined') return true;
@@ -544,30 +541,6 @@ export default function App({ screen }) {
     match: 'Match centre',
     player: 'Player profile',
   };
-  const navItems = [
-    { label: 'Dashboard', href: `${base}/`, icon: LayoutDashboard, active: screen === 'dashboard' },
-    {
-      label: 'Matches',
-      href: `${base}/matches/`,
-      icon: CalendarDays,
-      active: screen === 'matches' || screen === 'match' || screen === 'setup',
-    },
-    { label: 'Teams', href: `${base}/teams/`, icon: Users, active: screen === 'teams' },
-    {
-      label: 'Players',
-      href: `${base}/players/`,
-      icon: UserRound,
-      active: screen === 'players' || screen === 'player',
-    },
-    {
-      label: 'Statistics',
-      href: `${base}/statistics/`,
-      icon: ChartNoAxesCombined,
-      active: screen === 'statistics',
-    },
-    { label: 'Reports', href: `${base}/reports/`, icon: FileText, active: screen === 'reports' },
-    { label: 'Settings', href: `${base}/more/`, icon: SettingsIcon, active: screen === 'more' },
-  ];
   const matches = data?.matches ?? [];
   const liveMatches = matches.filter((match) => match.status === 'live');
   const completedMatches = matches.filter((match) => match.status === 'completed');
@@ -766,41 +739,11 @@ export default function App({ screen }) {
           </div>
         </Sheet>
       )}
-      <aside className="desktop-sidebar">
-        <div className="sidebar-brand">
-          <Link href={`${base}/`} aria-label="Crease dashboard">
-            <CreaseLogo />
-          </Link>
-          <button
-            className="sidebar-collapse-button"
-            aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
-            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-          >
-            {sidebarCollapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
-          </button>
-        </div>
-        <nav className="sidebar-nav" aria-label="Main navigation">
-          <p className="sidebar-section-label">WORKSPACE</p>
-          {navItems.map(({ label, href, icon: Icon, active }) => (
-            <Link
-              key={label}
-              href={href}
-              className={`sidebar-link ${active ? 'selected' : ''} ${
-                ['Statistics', 'Reports'].includes(label) ? 'secondary-nav-item' : ''
-              }`}
-              aria-current={active ? 'page' : undefined}
-              title={sidebarCollapsed ? label : undefined}
-            >
-              <Icon size={20} strokeWidth={1.9} />
-              <span>{label}</span>
-            </Link>
-          ))}
-        </nav>
-        <div className="sidebar-footer">
-          <span className="sidebar-offline-dot" />
-          <span className="sidebar-footer-text">Offline-ready scorekeeping</span>
-        </div>
-      </aside>
+      <AppNavigation
+        screen={screen}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((collapsed) => !collapsed)}
+      />
       <div className="app-workspace">
         <header className="brand">
           <Link href={`${base}/`} aria-label="Crease home">
@@ -1234,7 +1177,7 @@ export default function App({ screen }) {
                   </section>
                 )}
                 {['teams', 'players'].includes(screen) && <People {...ctx} screen={screen} />}
-                {screen === 'statistics' && <Statistics data={data} />}
+                {screen === 'statistics' && <Statistics data={data} session={session} />}
                 {screen === 'setup' && <Setup {...ctx} />}
                 {screen === 'match' && <Match {...ctx} />}
                 {screen === 'player' && <Profile {...ctx} />}
@@ -1361,25 +1304,6 @@ export default function App({ screen }) {
             </div>
           </Sheet>
         )}
-        <nav className="bottom-nav" aria-label="Main navigation">
-          {[
-            ['Dashboard', `${base}/`, Home, screen === 'dashboard'],
-            [
-              'Matches',
-              `${base}/matches/`,
-              CalendarDays,
-              screen === 'matches' || screen === 'match' || screen === 'setup',
-            ],
-            ['Teams', `${base}/teams/`, Users, screen === 'teams'],
-            ['Players', `${base}/players/`, UserRound, screen === 'players' || screen === 'player'],
-            ['Stats', `${base}/statistics/`, ChartNoAxesCombined, screen === 'statistics'],
-          ].map(([label, href, Icon, active]) => (
-            <Link key={label} href={href} className={active ? 'selected' : ''}>
-              <Icon size={21} />
-              <span>{label}</span>
-            </Link>
-          ))}
-        </nav>
       </div>
     </div>
   );

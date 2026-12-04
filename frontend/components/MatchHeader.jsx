@@ -6,6 +6,7 @@ import { changeMatch, deleteMatch } from '../lib/db';
 import { matchLabel } from '../lib/matchLifecycle';
 import { Avatar, Button, Field, Sheet } from './ui';
 import ReportActions from './ReportActions';
+import ShareLinkManager from './public/ShareLinkManager';
 
 export default function MatchHeader({ match, states = [], w, run, error, session, onReopen, data }) {
   const router = useRouter();
@@ -22,6 +23,10 @@ export default function MatchHeader({ match, states = [], w, run, error, session
   const [message, setMessage] = useState('');
   const canEdit = !session || ['owner', 'scorer'].includes(session.role);
   const owner = !session || session.role === 'owner';
+  const canManageShare =
+    session &&
+    ['owner', 'scorer'].includes(session.role) &&
+    ['live', 'completed'].includes(match.status);
   const open = (value) => {
     menu.current.open = false;
     if (value === 'edit') {
@@ -163,6 +168,18 @@ export default function MatchHeader({ match, states = [], w, run, error, session
           <Button secondary compact onClick={share}>
             Share match
           </Button>
+          {canManageShare && (
+            <ShareLinkManager
+              type="match"
+              resourceId={match.id}
+              resourceName={matchLabel(match)}
+              buttonLabel={match.status === 'live' ? 'Share Live Match' : 'Manage Match Link'}
+              allowCreate={match.status === 'live'}
+              onOpen={() => {
+                if (menu.current) menu.current.open = false;
+              }}
+            />
+          )}
           {canEdit && !['completed', 'cancelled'].includes(match.status) && (
             <Button secondary compact onClick={() => open('edit')}>
               Edit match

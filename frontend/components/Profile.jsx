@@ -10,6 +10,14 @@ import { fetchWithTimeout } from '../lib/request';
 
 const display = (value) => (value === null || value === undefined || value === '' ? '—' : value);
 
+function monthLabel(month) {
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${month}-01T00:00:00.000Z`));
+}
+
 function StatCard({ label, value, featured = false }) {
   return (
     <article className={'profile-stat-card' + (featured ? ' featured' : '')}>
@@ -26,60 +34,59 @@ function No1Legacy({ legacy, trackingStart, loading, error }) {
         <Trophy size={20} aria-hidden="true" />
         <div>
           <h2 id="no1-legacy-heading">No. 1 Legacy</h2>
-          <p>Official UTC daily snapshots · Team scope</p>
+          <p>
+            Private team rankings
+            {trackingStart ? ` · tracking since ${trackingStart}` : ''}
+          </p>
         </div>
       </div>
       {loading ? (
         <p className="help">Loading official ranking history…</p>
       ) : error ? (
-        <p className="help">
-          No. 1 history will appear after an official daily snapshot is available.
-        </p>
+        <p className="help">{error}</p>
       ) : trackingStart && legacy?.length ? (
         <div className="no1-legacy-grid">
           {legacy.map((entry) => (
             <article className="no1-legacy-card" key={entry.category}>
               <strong>{entry.totalDays}</strong>
-              <span>{entry.category} No. 1 days</span>
+              <span>{entry.category} · total days at No. 1</span>
               <dl>
                 <div>
-                  <dt>Current streak</dt>
+                  <dt>Current consecutive days</dt>
                   <dd>{entry.currentStreak} days</dd>
                 </div>
                 <div>
-                  <dt>Longest reign</dt>
-                  <dd>{entry.longestStreak} days</dd>
-                </div>
-                <div>
-                  <dt>Last No. 1</dt>
-                  <dd>{entry.latestDate || '—'}</dd>
+                  <dt>First reached No. 1</dt>
+                  <dd>{entry.firstDate || '—'}</dd>
                 </div>
               </dl>
-              {entry.periods.length > 0 && (
-                <details className="no1-legacy-periods">
-                  <summary>View reigns</summary>
+              {entry.monthlyHistory?.length > 0 ? (
+                <details className="no1-legacy-months">
+                  <summary>Monthly history</summary>
                   <ul>
-                    {entry.periods.map((period) => (
-                      <li key={period.start}>
-                        {period.start}
-                        {period.end !== period.start ? ` to ${period.end}` : ''} · {period.days} day
-                        {period.days === 1 ? '' : 's'}
+                    {entry.monthlyHistory.map(({ month, days }) => (
+                      <li key={month}>
+                        <span>{monthLabel(month)}</span>
+                        <strong>
+                          {days} day{days === 1 ? '' : 's'}
+                        </strong>
                       </li>
                     ))}
                   </ul>
                 </details>
+              ) : (
+                <p className="no1-legacy-no-days">No No. 1 days recorded yet.</p>
               )}
             </article>
           ))}
         </div>
       ) : (
         <p className="help">
-          Tracking begins with the first official snapshot; no earlier days are inferred.
+          Tracking begins with the first official daily snapshot. Earlier days are not counted.
         </p>
       )}
       <p className="no1-legacy-overall">
-        Overall No. 1 is not shown because Crease keeps team workspaces private. It will be
-        introduced only with an explicit platform visibility policy.
+        No. 1 history is private to this team workspace.
       </p>
     </section>
   );
@@ -96,24 +103,32 @@ export default function Profile({ data, w, run, error, session }) {
   const [format, setFormat] = useState('all');
   const [legacy, setLegacy] = useState(null);
   const [trackingStart, setTrackingStart] = useState(null);
-  const [legacyError, setLegacyError] = useState(false);
+  const [legacyError, setLegacyError] = useState(null);
   useEffect(() => {
     if (!p) return undefined;
     let active = true;
     setLegacy(null);
     setTrackingStart(null);
-    setLegacyError(false);
+    setLegacyError(null);
     fetchWithTimeout(`/api/ranking-history?playerId=${encodeURIComponent(id)}`)
       .then(async (response) => {
+        if (!active) return null;
+        if (response.status === 401) {
+          setLegacyError('Sign in to your team account to view private No. 1 history.');
+          return null;
+        }
         if (!response.ok) throw new Error('Ranking history unavailable.');
         return response.json();
       })
       .then((response) => {
-        if (!active) return;
+        if (!active || !response) return;
         setLegacy(response.legacy || []);
         setTrackingStart(response.trackingStart || null);
       })
-      .catch(() => active && setLegacyError(true));
+      .catch(() =>
+        active &&
+        setLegacyError('Official No. 1 history is temporarily unavailable. Try again later.'),
+      );
     return () => {
       active = false;
     };
@@ -260,7 +275,7 @@ export default function Profile({ data, w, run, error, session }) {
       <No1Legacy
         legacy={legacy}
         trackingStart={trackingStart}
-        loading={legacy === null && !legacyError}
+        loading={legacy === null && legacyError === null}
         error={legacyError}
       />
       <p className="profile-data-note">Career totals include finalized matches only.</p>

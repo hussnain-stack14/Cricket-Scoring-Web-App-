@@ -10,6 +10,7 @@ import {
   createWorkspace,
   getActiveCachedAccountSession,
   invalidateCachedAccountSession,
+  preserveAccountWorkspaceAfterSignOut,
   workspace,
 } from '../lib/db.js';
 import {
@@ -46,6 +47,32 @@ test('team workspace mapping isolates local records when switching accounts', as
   assert.equal(restored.id, first.id);
   assert.equal(await db.players.get(player.id).then((record) => record.name), 'Hussnain');
   await db.delete();
+});
+
+test('sign out preserves account records and refuses to discard pending sync changes', async () => {
+  await resetDatabase();
+  const team = await activateAccountWorkspace('CRS-PRESERVE', 'Preserved Team');
+  const player = await saveRecord(team.id, 'players', { name: 'Local player' });
+  let token = await beginSignOut(team.id);
+
+  try {
+    await assert.rejects(preserveAccountWorkspaceAfterSignOut(team.id, token), /Unsynced changes/);
+    assert.equal((await db.players.get(player.id)).name, 'Local player');
+    assert.equal(await getPendingCount(team.id), 1);
+    await cancelSignOut(team.id, token);
+
+    await db.pendingChanges.where({ workspaceId: team.id }).delete();
+    token = await beginSignOut(team.id);
+    await preserveAccountWorkspaceAfterSignOut(team.id, token);
+
+    assert.equal((await db.players.get(player.id)).name, 'Local player');
+    assert.ok(await db.workspaces.get(team.id));
+    assert.ok(await db.syncMeta.get(team.id));
+    assert.equal(await getPendingCount(team.id), 0);
+    assert.equal(await db.appState.get('active-workspace'), undefined);
+  } finally {
+    await db.delete();
+  }
 });
 
 test('temporary session network failures restore the active authorized workspace offline', async () => {
