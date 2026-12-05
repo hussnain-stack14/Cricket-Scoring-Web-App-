@@ -1,7 +1,16 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, BarChart3, CircleDot, Hand, Pencil, Trophy } from 'lucide-react';
+import {
+  ArrowLeft,
+  BarChart3,
+  ChevronDown,
+  CircleDot,
+  Hand,
+  Pencil,
+  Star,
+  Trophy,
+} from 'lucide-react';
 import { career } from '../lib/engine';
 import { useRouter } from 'next/navigation';
 import { saveRecord, deleteRecord } from '../lib/db';
@@ -18,6 +27,24 @@ function monthLabel(month) {
   }).format(new Date(`${month}-01T00:00:00.000Z`));
 }
 
+function formatFirstReachedDate(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return '—';
+  const parsed = new Date(`${dateStr}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(parsed);
+}
+
+const RANKING_RECORD_CATEGORIES = [
+  { key: 'Batters', label: 'Batting', Icon: BarChart3 },
+  { key: 'Bowlers', label: 'Bowling', Icon: CircleDot },
+  { key: 'All-Rounders', label: 'All-rounder', Icon: Star },
+];
+
 function StatCard({ label, value, featured = false }) {
   return (
     <article className={'profile-stat-card' + (featured ? ' featured' : '')}>
@@ -27,69 +54,126 @@ function StatCard({ label, value, featured = false }) {
   );
 }
 
-function No1Legacy({ legacy, totalDays, trackingStart, error }) {
+function No1RankingRecord({ legacy, totalDays, trackingStart, error }) {
   if (error)
     return (
-      <p className="no1-legacy-error" role="status">
+      <p className="no1-record-error" role="status">
         {error}
       </p>
     );
-  const entries = (legacy || []).filter((entry) => entry.totalDays > 0);
-  if (!totalDays || !entries.length) return null;
+  const byCategory = new Map((legacy || []).map((entry) => [entry.category, entry]));
+  const categories = RANKING_RECORD_CATEGORIES.map(({ key, label, Icon }) => {
+    const entry = byCategory.get(key);
+    return {
+      key,
+      label,
+      Icon,
+      totalDays: Number.isSafeInteger(entry?.totalDays) && entry.totalDays > 0 ? entry.totalDays : 0,
+      currentStreak:
+        Number.isSafeInteger(entry?.currentStreak) && entry.currentStreak > 0
+          ? entry.currentStreak
+          : 0,
+      firstDate: entry?.firstDate || null,
+      monthlyHistory: Array.isArray(entry?.monthlyHistory) ? entry.monthlyHistory : [],
+    };
+  });
+  const hasAnyHistory = categories.some((entry) => entry.totalDays > 0);
+  if (!totalDays || !hasAnyHistory) return null;
+
+  const monthlyGroups = categories.filter(
+    (entry) => entry.totalDays > 0 && entry.monthlyHistory.length > 0,
+  );
 
   return (
-    <section className="no1-legacy" aria-labelledby="no1-legacy-heading">
-      <div className="no1-legacy-heading">
-        <Trophy size={20} aria-hidden="true" />
-        <div>
-          <h2 id="no1-legacy-heading">No. 1 Legacy</h2>
-          <p>
-            Private team rankings
-            {trackingStart ? ` · tracking since ${trackingStart}` : ''}
-          </p>
+    <section className="no1-record" aria-labelledby="no1-record-heading">
+      <div className="no1-record-header">
+        <div className="no1-record-title">
+          <span className="no1-record-icon" aria-hidden="true">
+            <Trophy size={18} />
+          </span>
+          <div>
+            <h2 id="no1-record-heading">No.1 Ranking Record</h2>
+            <p className="no1-record-subtitle">
+              Private team rankings
+              {trackingStart ? ` · tracking since ${formatFirstReachedDate(trackingStart)}` : ''}
+            </p>
+          </div>
         </div>
       </div>
-      <p className="no1-legacy-total">
-        <strong>{totalDays}</strong>
-        {' '}
-        <span>Day{totalDays === 1 ? '' : 's'} at No. 1</span>
-      </p>
-      <div className="no1-legacy-grid">
-        {entries.map((entry) => (
-          <article className="no1-legacy-card" key={entry.category}>
-            <strong>{entry.totalDays}</strong>
-            <span>{entry.category} · total days at No. 1</span>
-            <dl>
-              <div>
-                <dt>Current consecutive days</dt>
-                <dd>{entry.currentStreak} days</dd>
+
+      <div className="no1-record-grid">
+        {categories.map(({ key, label, Icon, totalDays: days, currentStreak, firstDate }) => {
+          const ranked = days > 0;
+          return (
+            <article
+              className={`no1-record-card ${ranked ? 'is-ranked' : 'is-unranked'}`}
+              key={key}
+              data-category={key}
+            >
+              <div className="no1-record-card-head">
+                <span className="no1-record-category">
+                  <Icon size={14} aria-hidden="true" />
+                  <span>{label}</span>
+                </span>
+                {ranked && (
+                  <span className="no1-record-badge">
+                    <Trophy size={11} aria-hidden="true" />
+                    <span>No.1</span>
+                  </span>
+                )}
               </div>
-              <div>
-                <dt>First reached No. 1</dt>
-                <dd>{entry.firstDate || '—'}</dd>
+
+              <div className="no1-record-metric">
+                <strong>
+                  {days} {days === 1 ? 'day' : 'days'}
+                </strong>
+                <span>{ranked ? 'Total at No.1' : 'Not ranked yet'}</span>
               </div>
-            </dl>
-            {entry.monthlyHistory?.length > 0 && (
-              <details className="no1-legacy-months">
-                <summary>Monthly history</summary>
+
+              {ranked && (
+                <dl className="no1-record-details">
+                  <div>
+                    <dt>Current streak</dt>
+                    <dd>
+                      {currentStreak} {currentStreak === 1 ? 'day' : 'days'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>First reached</dt>
+                    <dd>{formatFirstReachedDate(firstDate)}</dd>
+                  </div>
+                </dl>
+              )}
+            </article>
+          );
+        })}
+      </div>
+
+      {monthlyGroups.length > 0 && (
+        <details className="no1-record-months">
+          <summary>
+            <span>Monthly history</span>
+            <ChevronDown size={15} aria-hidden="true" />
+          </summary>
+          <div className="no1-record-months-grid">
+            {monthlyGroups.map(({ key, label, monthlyHistory }) => (
+              <div className="no1-record-month-group" key={key}>
+                <h3>{label}</h3>
                 <ul>
-                  {entry.monthlyHistory.map(({ month, days }) => (
+                  {monthlyHistory.map(({ month, days }) => (
                     <li key={month}>
                       <span>{monthLabel(month)}</span>
                       <strong>
-                        {days} day{days === 1 ? '' : 's'}
+                        {days} {days === 1 ? 'day' : 'days'}
                       </strong>
                     </li>
                   ))}
                 </ul>
-              </details>
-            )}
-          </article>
-        ))}
-      </div>
-      <p className="no1-legacy-overall">
-        No. 1 history is private to this team workspace.
-      </p>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
     </section>
   );
 }
@@ -286,7 +370,7 @@ export default function Profile({ data, w, run, error, session }) {
         <Trophy size={24} aria-hidden="true" />
         <p>{summary}</p>
       </aside>
-      <No1Legacy
+      <No1RankingRecord
         legacy={legacy}
         totalDays={legacyTotalDays}
         trackingStart={trackingStart}

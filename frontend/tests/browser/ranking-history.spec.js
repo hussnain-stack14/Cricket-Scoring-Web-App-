@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+const TEST_VIEWPORTS = [320, 375, 390, 430, 768, 1024, 1280, 1440];
+
 function completedPullRecords(teamId) {
   const players = [
     { id: 'p-bat-12', name: 'Amina Twelve' },
@@ -77,7 +79,7 @@ function completedPullRecords(teamId) {
   return records;
 }
 
-test('player profile shows private No. 1 totals, streak, first date, and monthly history', async ({
+test('player profile shows redesigned No.1 Ranking Record across Batting, Bowling, All-rounder and responsive widths', async ({
   page,
 }) => {
   let history = { scope: 'team', trackingStart: null, totalDays: 0, legacy: [] };
@@ -103,8 +105,9 @@ test('player profile shows private No. 1 totals, streak, first date, and monthly
   await expect(page.getByRole('heading', { name: 'Legacy Player', exact: true })).toBeVisible();
   await emptyHistoryResponse;
 
-  const legacy = page.locator('.no1-legacy');
-  await expect(legacy).toHaveCount(0);
+  const recordSection = page.locator('.no1-record');
+  await expect(recordSection).toHaveCount(0);
+
   history = {
     scope: 'team',
     trackingStart: '2026-11-01',
@@ -112,20 +115,20 @@ test('player profile shows private No. 1 totals, streak, first date, and monthly
     legacy: [
       {
         category: 'Batters',
-        totalDays: 5,
-        currentStreak: 2,
+        totalDays: 12,
+        currentStreak: 5,
         firstDate: '2026-11-29',
         monthlyHistory: [
-          { month: '2026-11', days: 2 },
+          { month: '2026-11', days: 9 },
           { month: '2026-12', days: 3 },
         ],
       },
       {
         category: 'Bowlers',
-        totalDays: 3,
+        totalDays: 1,
         currentStreak: 1,
         firstDate: '2026-11-30',
-        monthlyHistory: [{ month: '2026-11', days: 3 }],
+        monthlyHistory: [{ month: '2026-11', days: 1 }],
       },
       {
         category: 'All-Rounders',
@@ -137,31 +140,61 @@ test('player profile shows private No. 1 totals, streak, first date, and monthly
     ],
   };
   await page.reload();
-  await expect(legacy).toBeVisible();
-  await expect(legacy.getByText('5 Days at No. 1')).toBeVisible();
-  await expect(legacy.getByText('Private team rankings · tracking since 2026-11-01')).toBeVisible();
-  const batterCard = legacy.locator('.no1-legacy-card').filter({ hasText: 'Batters' });
-  await expect(legacy.locator('.no1-legacy-card')).toHaveCount(2);
-  await expect(batterCard.locator('> strong')).toHaveText('5');
-  await expect(batterCard.locator('dl dd').first()).toHaveText('2 days');
-  await expect(batterCard.getByText('2026-11-29')).toBeVisible();
-  await batterCard.getByText('Monthly history').click();
-  await expect(batterCard.locator('.no1-legacy-months li').nth(0)).toContainText('November 2026');
-  await expect(batterCard.locator('.no1-legacy-months li').nth(1)).toContainText('December 2026');
+  await expect(recordSection).toBeVisible();
+  await expect(recordSection.getByRole('heading', { name: 'No.1 Ranking Record' })).toBeVisible();
+  await expect(
+    recordSection.getByText('Private team rankings · tracking since 01 Nov 2026'),
+  ).toBeVisible();
 
-  for (const width of [320, 390, 768, 1280]) {
+  await expect(recordSection.locator('.no1-record-card')).toHaveCount(3);
+  const battingCard = recordSection.locator('.no1-record-card[data-category="Batters"]');
+  const bowlingCard = recordSection.locator('.no1-record-card[data-category="Bowlers"]');
+  const allRounderCard = recordSection.locator('.no1-record-card[data-category="All-Rounders"]');
+
+  await expect(battingCard.locator('.no1-record-category')).toContainText('Batting');
+  await expect(battingCard.locator('.no1-record-metric strong')).toHaveText('12 days');
+  await expect(battingCard.locator('.no1-record-metric span')).toHaveText('Total at No.1');
+  await expect(battingCard.locator('.no1-record-details dd').nth(0)).toHaveText('5 days');
+  await expect(battingCard.locator('.no1-record-details dd').nth(1)).toHaveText('29 Nov 2026');
+  await expect(battingCard.getByText('12 days')).toHaveCount(1);
+
+  await expect(bowlingCard.locator('.no1-record-category')).toContainText('Bowling');
+  await expect(bowlingCard.locator('.no1-record-metric strong')).toHaveText('1 day');
+  await expect(bowlingCard.locator('.no1-record-details dd').nth(0)).toHaveText('1 day');
+  await expect(bowlingCard.locator('.no1-record-details dd').nth(1)).toHaveText('30 Nov 2026');
+
+  await expect(allRounderCard.locator('.no1-record-category')).toContainText('All-rounder');
+  await expect(allRounderCard.locator('.no1-record-metric strong')).toHaveText('0 days');
+  await expect(allRounderCard.locator('.no1-record-metric span')).toHaveText('Not ranked yet');
+  await expect(allRounderCard.locator('.no1-record-details')).toHaveCount(0);
+
+  await recordSection.locator('.no1-record-months summary').click();
+  await expect(recordSection.locator('.no1-record-months')).toContainText('November 2026');
+  await expect(recordSection.locator('.no1-record-months')).toContainText('9 days');
+  await expect(recordSection.locator('.no1-record-months')).toContainText('December 2026');
+
+  for (const width of TEST_VIEWPORTS) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    const tops = await recordSection
+      .locator('.no1-record-card')
+      .evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().top)));
+    if (width >= 768) {
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+    } else {
+      expect(tops[1]).toBeGreaterThan(tops[0]);
+      expect(tops[2]).toBeGreaterThan(tops[1]);
+    }
   }
 
   history = { scope: 'team', trackingStart: null, totalDays: 0, legacy: [] };
   await page.reload();
-  await expect(legacy).toHaveCount(0);
+  await expect(recordSection).toHaveCount(0);
 });
 
-test('ranking cards display No. 1 duration for Batters, Bowlers, and All-Rounders and hide 0/missing/invalid counts', async ({
+test('ranking cards display No.1 duration for Batters, Bowlers, and All-Rounders across viewports and hide 0/missing/invalid counts', async ({
   page,
 }) => {
   const teamId = 'CRS-RANK01';
@@ -239,7 +272,7 @@ test('ranking cards display No. 1 duration for Batters, Bowlers, and All-Rounder
   await expect(battersPanel.locator('.ranking-card')).toHaveCount(4);
 
   const aminaBatterCard = battersPanel.locator('.ranking-card').filter({ hasText: 'Amina Twelve' });
-  await expect(aminaBatterCard.getByText('No. 1 for 12 days')).toBeVisible();
+  await expect(aminaBatterCard.getByText('12 days as No.1')).toBeVisible();
   await expect(
     battersPanel.locator('.ranking-card').filter({ hasText: 'Bilal Zero' }).locator('.ranking-current-no1'),
   ).toHaveCount(0);
@@ -247,10 +280,34 @@ test('ranking cards display No. 1 duration for Batters, Bowlers, and All-Rounder
     battersPanel.locator('.ranking-card').filter({ hasText: 'Danish Invalid' }).locator('.ranking-current-no1'),
   ).toHaveCount(0);
 
+  for (const width of TEST_VIEWPORTS) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    const fitsHeader = await aminaBatterCard.evaluate((card) => {
+      const header = card.querySelector('.ranking-card-header').getBoundingClientRect();
+      const player = card.querySelector('.ranking-card-player').getBoundingClientRect();
+      const primary = card.querySelector('.ranking-card-primary').getBoundingClientRect();
+      const pill = card.querySelector('.ranking-current-no1').getBoundingClientRect();
+      const pillCenter = (pill.left + pill.right) / 2;
+      const headerCenter = (header.left + header.right) / 2;
+      const onSingleRow = card.getBoundingClientRect().width > 420;
+      return {
+        noOverlap: player.right <= primary.left + 1 && (!onSingleRow || (player.right <= pill.left + 1 && pill.right <= primary.left + 1)),
+        withinHeader: pill.left >= header.left - 1 && pill.right <= header.right + 1,
+        centered: onSingleRow ? pillCenter > player.right && pillCenter < primary.left : Math.abs(pillCenter - headerCenter) <= 2,
+        playerRight: Math.round(player.right),
+        primaryLeft: Math.round(primary.left),
+      };
+    });
+    expect(fitsHeader, `viewport ${width}`).toMatchObject({ noOverlap: true, withinHeader: true, centered: true });
+  }
+
   await page.getByRole('tab', { name: 'Bowlers', exact: true }).click();
   const bowlersPanel = page.getByLabel('Bowlers rankings');
   await expect(
-    bowlersPanel.locator('.ranking-card').filter({ hasText: 'Chaudhry One' }).getByText('No. 1 for 1 day'),
+    bowlersPanel.locator('.ranking-card').filter({ hasText: 'Chaudhry One' }).getByText('1 day as No.1'),
   ).toBeVisible();
   await expect(
     bowlersPanel.locator('.ranking-card').filter({ hasText: 'Amina Twelve' }).locator('.ranking-current-no1'),
@@ -262,11 +319,11 @@ test('ranking cards display No. 1 duration for Batters, Bowlers, and All-Rounder
   await page.getByRole('tab', { name: 'All-Rounders', exact: true }).click();
   const allRoundersPanel = page.getByLabel('All-Rounders rankings');
   await expect(
-    allRoundersPanel.locator('.ranking-card').filter({ hasText: 'Amina Twelve' }).getByText('No. 1 for 1 day'),
+    allRoundersPanel.locator('.ranking-card').filter({ hasText: 'Amina Twelve' }).getByText('1 day as No.1'),
   ).toBeVisible();
   await expect(
     allRoundersPanel.locator('.ranking-card').filter({ hasText: 'Bilal Zero' }).locator('.ranking-current-no1'),
   ).toHaveCount(0);
-  await expect(page.getByText('No. 1 for 0 days')).toHaveCount(0);
+  await expect(page.getByText('0 days as No.1')).toHaveCount(0);
   await expect(page.getByText(/unavailable/i)).toHaveCount(0);
 });

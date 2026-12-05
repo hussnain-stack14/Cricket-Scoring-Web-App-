@@ -1,7 +1,25 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronDown, Info } from 'lucide-react';
+import {
+  Activity,
+  Award,
+  CalendarDays,
+  ChevronDown,
+  CircleDot,
+  Clock3,
+  Flame,
+  Gauge,
+  Hash,
+  Info,
+  Medal,
+  Percent,
+  Shield,
+  Target,
+  TrendingUp,
+  Trophy,
+  Zap,
+} from 'lucide-react';
 import { Avatar, Empty, Field, Tabs } from './ui';
 import TeamStatistics from './TeamStatistics';
 import {
@@ -33,15 +51,43 @@ function FilterSelect({ label, options, ...props }) {
     </Field>
   );
 }
+const STAT_ICONS = {
+  innings: Hash,
+  runs: TrendingUp,
+  average: Percent,
+  strikeRate: Zap,
+  fours: Target,
+  sixes: Flame,
+  fifties: Award,
+  hundreds: Trophy,
+  matches: CalendarDays,
+  overs: Clock3,
+  maidens: Shield,
+  conceded: Activity,
+  wickets: CircleDot,
+  bowlingAverage: Percent,
+  economy: Gauge,
+  bowlingStrikeRate: Zap,
+  threeWickets: Medal,
+  fourWickets: Medal,
+  fiveWickets: Medal,
+};
+
 function StatStrip({ items, className = '' }) {
   return (
     <dl className={`ranking-stat-strip ${className}`.trim()}>
-      {items.map(([key, label, value]) => (
-        <div key={key} data-stat={key}>
-          <dt title={label}>{label}</dt>
-          <dd>{display(value)}</dd>
-        </div>
-      ))}
+      {items.map(([key, label, value]) => {
+        const Icon = STAT_ICONS[key];
+        return (
+          <div key={key} data-stat={key}>
+            <dt title={label}>
+              {Icon && <Icon size={11} className="ranking-stat-icon" aria-hidden="true" />}
+              <span>{label}</span>
+            </dt>
+            <dd>{display(value)}</dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }
@@ -82,15 +128,19 @@ function RankingCard({ player, category, label, no1Days }) {
       : category === 'Bowlers'
         ? [`${display(player.wickets)} wickets`, 'Bowling Performance']
         : [`${display(player.runs)} runs`, 'Batting & bowling performance'];
+  const categoryBadge =
+    category === 'Batters' ? 'B' : category === 'Bowlers' ? 'BW' : 'AR';
   return (
     <Link
       href={'/app/player/?id=' + player.id}
       className={`ranking-card ranking-card-${Math.min(player.rank, 3)} ranking-card-category-${category.toLowerCase().replace(/[^a-z]/g, '-')}`}
       aria-label={`View ${player.name}'s profile`}
     >
-      <div className="ranking-card-header">
+      <div className={`ranking-card-header${no1Total !== null ? ' has-no1' : ''}`}>
         <span className={'rank-badge rank-' + player.rank}>{player.rank}</span>
-        <Avatar name={player.name} src={player.photo} className="ranking-avatar" />
+        <span className="ranking-category-badge" aria-hidden="true">
+          {categoryBadge}
+        </span>
         <div className="ranking-card-player">
           <span>{player.name}</span>
           <div className="ranking-card-meta">
@@ -98,16 +148,18 @@ function RankingCard({ player, category, label, no1Days }) {
               {display(player.matches)} match{player.matches === 1 ? '' : 'es'}
               {player.archived ? ' · Archived' : ''}
             </span>
-            {no1Total !== null && (
-              <span className="ranking-current-no1">
-                <CalendarDays size={11} aria-hidden="true" />
-                <span>
-                  No. 1 for {no1Total} {no1Total === 1 ? 'day' : 'days'}
-                </span>
-              </span>
-            )}
           </div>
         </div>
+        {no1Total !== null && (
+          <div className="ranking-no1-row">
+            <span className="ranking-current-no1">
+              <Trophy size={11} aria-hidden="true" />
+              <span>
+                {no1Total} {no1Total === 1 ? 'day' : 'days'} as No.1
+              </span>
+            </span>
+          </div>
+        )}
         <div className="ranking-card-primary">
           {category === 'All-Rounders' ? (
             <>

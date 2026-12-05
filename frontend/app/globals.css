@@ -9501,136 +9501,222 @@ pre {
   margin: 0;
   font-weight: 650;
 }
-.no1-legacy {
+.no1-record {
   margin-top: 18px;
-  padding: 16px;
+  padding: 18px;
   border: 1px solid #d1fae5;
   border-radius: 16px;
   background: #fff;
+  box-shadow: 0 4px 14px rgb(15 23 42 / 4%);
 }
-.no1-legacy-heading {
+.no1-record-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
 }
-.no1-legacy-heading > svg {
+.no1-record-title {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.no1-record-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  background: #ecfdf5;
   color: #059669;
 }
-.no1-legacy-heading h2 {
+.no1-record-title h2 {
   margin: 0;
   color: #111827;
-  font-size: 18px;
+  font-size: 17px;
+  letter-spacing: -0.02em;
 }
-.no1-legacy-heading p {
+.no1-record-subtitle {
   margin: 2px 0 0;
   color: #64748b;
   font-size: 12px;
 }
-.no1-legacy-total {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 14px 0 0;
-  color: #334155;
-  font-size: 14px;
-  font-weight: 750;
-}
-.no1-legacy-total strong {
-  color: #059669;
-  font-size: 32px;
-  line-height: 1;
-}
-.no1-legacy-error {
+.no1-record-error {
   margin: 14px 0;
   color: #64748b;
   font-size: 12px;
 }
-.no1-legacy-grid {
+.no1-record-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
   margin-top: 14px;
 }
-.no1-legacy-card {
-  padding: 13px;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  background: #f8fffb;
-}
-.no1-legacy-card > strong {
-  display: block;
-  color: #059669;
-  font-size: 25px;
-  line-height: 1;
-}
-.no1-legacy-card > span {
-  display: block;
-  margin-top: 6px;
-  color: #334155;
-  font-size: 12px;
-  font-weight: 750;
-}
-.no1-legacy-card dl {
-  display: grid;
-  gap: 5px;
-  margin: 12px 0 0;
-}
-.no1-legacy-card dl div {
+.no1-record-card {
   display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #f8fafc;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 3%);
+}
+.no1-record-card.is-ranked {
+  border-color: #bbf7d0;
+  background: #f5fcf8;
+}
+.no1-record-card-head {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
 }
-.no1-legacy-card dt {
+.no1-record-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.no1-record-card.is-ranked .no1-record-category svg {
+  color: #059669;
+}
+.no1-record-card.is-unranked .no1-record-category svg {
+  color: #94a3b8;
+}
+.no1-record-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid #a7f3d0;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+.no1-record-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.no1-record-metric strong {
+  color: #059669;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.no1-record-card.is-unranked .no1-record-metric strong {
   color: #64748b;
 }
-.no1-legacy-card dd {
+.no1-record-metric span {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+}
+.no1-record-details {
+  display: grid;
+  gap: 6px;
+  margin: auto 0 0;
+  padding-top: 10px;
+  border-top: 1px solid #dcfce7;
+}
+.no1-record-details div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.no1-record-details dt {
+  color: #64748b;
+}
+.no1-record-details dd {
   margin: 0;
   color: #0f172a;
   font-weight: 700;
   text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.no1-legacy-months {
-  margin-top: 10px;
-  border-top: 1px solid #d1fae5;
+.no1-record-months {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
 }
-.no1-legacy-months summary {
+.no1-record-months summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-height: 36px;
-  padding: 7px 0 0;
   color: #047857;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
 }
-.no1-legacy-months ul {
+.no1-record-months summary::-webkit-details-marker {
+  display: none;
+}
+.no1-record-months summary svg {
+  transition: transform 0.15s ease;
+}
+.no1-record-months[open] summary svg {
+  transform: rotate(180deg);
+}
+.no1-record-months-grid {
   display: grid;
-  gap: 5px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #d1fae5;
+}
+.no1-record-month-group h3 {
+  margin: 0 0 6px;
+  color: #065f46;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.no1-record-month-group ul {
+  display: grid;
+  gap: 4px;
   max-height: 180px;
   overflow: auto;
-  margin: 5px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   color: #475569;
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.45;
 }
-.no1-legacy-months li {
+.no1-record-month-group li {
   display: flex;
   justify-content: space-between;
   gap: 8px;
 }
-.no1-legacy-months li strong {
+.no1-record-month-group li strong {
   color: #0f172a;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.no1-legacy-no-days {
-  margin: 10px 0 0;
-  color: #64748b;
-  font-size: 11px;
-}
-.no1-legacy-overall {
-  margin: 14px 0 0;
-  color: #64748b;
-  font-size: 12px;
-  line-height: 1.45;
 }
 .profile-data-note {
   margin-top: 12px;
@@ -9689,15 +9775,15 @@ pre {
   .profile-stat-card span {
     font-size: 11px;
   }
-  .no1-legacy {
+  .no1-record {
+    padding: 14px;
+  }
+  .no1-record-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .no1-record-card {
     padding: 13px;
-  }
-  .no1-legacy-grid {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .no1-legacy-card dl {
-    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 370px) {
@@ -11193,12 +11279,13 @@ dialog.sheet::backdrop {
 }
 .ranking-card {
   display: block;
+  container-type: inline-size;
   min-width: 0;
-  padding: 11px 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 14px;
+  padding: 13px 15px;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
   background: #fff;
-  box-shadow: 0 2px 8px #1118270a;
+  box-shadow: 0 4px 14px rgb(15 23 42 / 4%);
   color: inherit;
   cursor: pointer;
   text-decoration: none;
@@ -11218,6 +11305,12 @@ dialog.sheet::backdrop {
   gap: 9px;
   min-width: 0;
 }
+.ranking-card-header.has-no1 {
+  grid-template-columns: 32px 38px minmax(0, 1fr) auto auto;
+}
+.ranking-card-header.has-no1 .ranking-card-primary {
+  justify-self: end;
+}
 .ranking-card-header .rank-badge {
   width: 32px;
   height: 32px;
@@ -11227,11 +11320,23 @@ dialog.sheet::backdrop {
   background: #f5cf62;
   color: #5f4a12;
 }
-.ranking-avatar {
+.ranking-avatar,
+.ranking-category-badge {
   width: 38px;
   height: 38px;
   min-width: 38px;
   border-radius: 50%;
+}
+.ranking-category-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #bbf7d0;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
 }
 .ranking-card-player {
   min-width: 0;
@@ -11258,13 +11363,49 @@ dialog.sheet::backdrop {
   font-size: 10px;
   line-height: 1.25;
 }
+.ranking-no1-row {
+  display: flex;
+  justify-content: center;
+  justify-self: center;
+  align-self: center;
+  min-width: 0;
+  max-width: 100%;
+}
 .ranking-current-no1 {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+  max-width: 100%;
   min-width: 0;
+  margin-top: 0;
+  padding: 3px 8px;
+  border: 1px solid #bbf7d0;
+  border-radius: 999px;
+  background: #ecfdf5;
   color: #065f46;
-  font-weight: 700;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.ranking-current-no1 > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 420px) {
+  .ranking-card-header.has-no1 {
+    grid-template-columns: 30px 36px minmax(0, 1fr) minmax(82px, auto);
+  }
+  .ranking-card-header.has-no1 .ranking-card-primary {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .ranking-card-header.has-no1 .ranking-no1-row {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 2px;
+  }
 }
 .ranking-card-primary {
   display: flex;
@@ -11329,6 +11470,11 @@ dialog.sheet::backdrop {
 }
 .ranking-card .ranking-stat-strip dt,
 .team-report-card .ranking-stat-strip dt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
   min-height: 21px;
   overflow: visible;
   color: #64748b;
@@ -11342,19 +11488,27 @@ dialog.sheet::backdrop {
   text-overflow: clip;
   white-space: normal;
 }
+.ranking-stat-icon {
+  flex: 0 0 auto;
+  color: #059669;
+}
 .ranking-card .ranking-stat-strip dd,
 .team-report-card .ranking-stat-strip dd {
   margin: 2px 0 0;
   overflow: visible;
-  color: #111827;
+  color: #0f172a;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   text-align: center;
   overflow-wrap: anywhere;
   text-overflow: clip;
   white-space: normal;
+}
+.ranking-card .ranking-stat-strip-batters > div:nth-child(-n + 4) {
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e5e7eb;
 }
 .ranking-card .ranking-stat-strip-batters {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -11491,16 +11645,24 @@ dialog.sheet::backdrop {
     width: 30px;
     height: 30px;
   }
-  .ranking-avatar {
+  .ranking-avatar,
+  .ranking-category-badge {
     width: 36px;
     height: 36px;
     min-width: 36px;
+  }
+  .ranking-category-badge {
+    font-size: 11px;
   }
   .ranking-card-player a,
   .ranking-card-player > span {
     font-size: 13px;
   }
   .ranking-card-meta {
+    font-size: 9px;
+  }
+  .ranking-current-no1 {
+    padding: 2px 6px;
     font-size: 9px;
   }
   .ranking-current-no1 svg {
