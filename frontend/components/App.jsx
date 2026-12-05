@@ -1203,7 +1203,13 @@ export default function App({ screen }) {
                   </section>
                 )}
                 {['teams', 'players'].includes(screen) && <People {...ctx} screen={screen} />}
-                {screen === 'statistics' && <Statistics data={data} session={session} />}
+                {screen === 'statistics' && (
+                  <Statistics
+                    data={data}
+                    session={session}
+                    lastSuccessfulSync={syncMeta?.lastSuccessfulSync}
+                  />
+                )}
                 {screen === 'setup' && <Setup {...ctx} />}
                 {screen === 'match' && <Match {...ctx} />}
                 {screen === 'player' && <Profile {...ctx} />}

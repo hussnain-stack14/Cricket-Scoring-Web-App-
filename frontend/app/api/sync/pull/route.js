@@ -4,6 +4,8 @@ import { connectDB } from '../../../../lib/server/db';
 import { SyncRecord } from '../../../../lib/server/models';
 import { getSessionOptions } from '../../../../lib/server/session';
 import { getCurrentSessionAccount } from '../../../../lib/server/accountAuth';
+import { ensureDailyTeamSnapshots } from '../../../../lib/server/rankingSnapshots';
+import { reportOperationalEvent } from '../../../../backend/monitoring.js';
 
 const ALLOWED_TABLES = [
   'players',
@@ -68,6 +70,17 @@ export async function GET(req) {
   }
 
   await connectDB();
+
+  if (!afterUpdatedAt) {
+    await ensureDailyTeamSnapshots({ teamId: session.teamId, skipIfAllNull: true }).catch(
+      (error) => {
+        reportOperationalEvent('ranking_snapshot_pull_error', {
+          status: 'error',
+          code: error?.code || error?.name || 'unknown',
+        });
+      },
+    );
+  }
 
   const pulledAt = until;
   const sinceDate = new Date(Math.max(0, cursor.getTime() - 1000));

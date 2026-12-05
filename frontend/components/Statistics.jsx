@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronDown, Info } from 'lucide-react';
@@ -12,6 +12,7 @@ import {
   requiresQualification,
 } from '../lib/leaderboards';
 import { teamStatistics } from '../lib/statistics';
+import { rankingSnapshotCategories } from '../lib/rankingHistory';
 import { fetchWithTimeout } from '../lib/request';
 const display = (value) =>
   value === null || value === undefined
@@ -72,13 +73,8 @@ function TeamReportCard({ team, data }) {
 }
 
 function RankingCard({ player, category, label, no1Days }) {
-  const no1Category =
-    category === 'Batters'
-      ? 'battingPerformance'
-      : category === 'Bowlers'
-        ? 'bowlingPerformance'
-        : 'allRounderRating';
-  const no1Value = no1Days?.[no1Category];
+  const no1Category = rankingSnapshotCategories[category];
+  const no1Value = no1Category ? no1Days?.[no1Category] : null;
   const no1Total = Number.isInteger(no1Value) && no1Value > 0 ? no1Value : null;
   const primary =
     category === 'Batters'
@@ -174,7 +170,7 @@ function RankingCard({ player, category, label, no1Days }) {
     </Link>
   );
 }
-export default function Statistics({ data, session }) {
+export default function Statistics({ data, session, lastSuccessfulSync }) {
   const [category, setCategory] = useState('Batters'),
     [metric, setMetric] = useState('battingPerformance'),
     [teamId, setTeamId] = useState(''),
@@ -185,16 +181,22 @@ export default function Statistics({ data, session }) {
   const [criteria, setCriteria] = useState({
     ...defaultQualification,
   });
+  const activeTeamKey = session?.workspaceKey || session?.teamId || '';
   useEffect(() => {
     let active = true;
-    fetchWithTimeout('/api/ranking-history?leaders=1')
+    fetchWithTimeout('/api/ranking-history?leaders=1', {
+      cache: 'no-store',
+      credentials: 'include',
+    })
       .then(async (response) => {
         if (!response.ok) throw new Error('No ranking snapshots.');
         return response.json();
       })
       .then((response) => {
         if (!active) return;
-        setNo1Days(response.no1Days || {});
+        setNo1Days(
+          response?.no1Days && typeof response.no1Days === 'object' ? response.no1Days : {},
+        );
       })
       .catch(() => {
         if (!active) return;
@@ -203,7 +205,7 @@ export default function Statistics({ data, session }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeTeamKey, session?.offlineCached, lastSuccessfulSync, data.matches.length]);
   const teams = useMemo(
     () => [
       ...new Map(

@@ -1,25 +1,8 @@
 import { NextResponse } from 'next/server';
 import { connectDB } from '../../../../lib/server/db';
-import { RankingSnapshot, SyncRecord, TeamAccount } from '../../../../lib/server/models';
-import { RATING_ENGINE_VERSION } from '../../../../lib/leaderboards';
-import {
-  upsertDailyTeamSnapshot,
-  utcSnapshotDate,
-  workspaceRankingLeaders,
-} from '../../../../lib/rankingHistory';
+import { recordAllTeamSnapshots } from '../../../../lib/server/rankingSnapshots';
 
 export const dynamic = 'force-dynamic';
-
-const rankingTables = ['players', 'teams', 'memberships', 'matches', 'innings', 'events'];
-
-function workspaceData(records) {
-  return Object.fromEntries(
-    rankingTables.map((table) => [
-      table,
-      records.filter((record) => record.table === table).map((record) => record.data),
-    ]),
-  );
-}
 
 /** Invoked once per UTC day by Vercel Cron. Protected against public access and duplicate runs. */
 export async function GET(request) {
@@ -28,29 +11,6 @@ export async function GET(request) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
 
   await connectDB();
-  const snapshotDate = utcSnapshotDate();
-  const accounts = await TeamAccount.find({}, { teamId: 1, _id: 0 }).lean();
-  let created = 0;
-
-  for (const account of accounts) {
-    const records = await SyncRecord.find(
-      { teamId: account.teamId, table: { $in: rankingTables }, deletedAt: null },
-      { table: 1, data: 1, _id: 0 },
-    ).lean();
-    const leaders = workspaceRankingLeaders(workspaceData(records));
-    for (const leader of leaders) {
-      created += await upsertDailyTeamSnapshot(RankingSnapshot, {
-        ...leader,
-        snapshotDate,
-        scope: 'team',
-        teamId: account.teamId,
-        engineVersion: RATING_ENGINE_VERSION,
-      });
-    }
-  }
-  return NextResponse.json({
-    snapshotDate,
-    teamsProcessed: accounts.length,
-    snapshotsCreated: created,
-  });
+  const result = await recordAllTeamSnapshots();
+  return NextResponse.json(result);
 }

@@ -69,20 +69,21 @@ function rating(row) {
   return { battingRating, bowlingRating, allRounderRating: (battingRating * bowlingRating) / 1000 };
 }
 
-export function playerTotals(data, { teamId = '', format = '', since = '', tournament = '' } = {}) {
-  const matches = unique(data.matches).filter((match) =>
+export function playerTotals(data = {}, { teamId = '', format = '', since = '', tournament = '' } = {}) {
+  const players = Array.isArray(data?.players) ? data.players.filter(Boolean) : [];
+  const matches = unique(Array.isArray(data?.matches) ? data.matches.filter(Boolean) : []).filter((match) =>
     !match.deletedAt && match.status === 'completed' && match.statisticsExcluded !== true &&
     (!format || String(match.rules?.overs) === String(format)) &&
     (!since || Date.parse(match.scheduledAt || match.date) >= Date.parse(since)) &&
     (!tournament || (match.tournamentId || match.tournament) === tournament),
   );
-  const innings = unique(data.innings).filter((inning) => !inning.deletedAt);
-  const events = unique(data.events).filter((event) => !event.deletedAt);
-  const teams = [...new Set(matches.flatMap((match) => match.teams.map((team) => team.id)))].filter((id) => !teamId || id === teamId);
+  const innings = unique(Array.isArray(data?.innings) ? data.innings.filter(Boolean) : []).filter((inning) => !inning.deletedAt);
+  const events = unique(Array.isArray(data?.events) ? data.events.filter(Boolean) : []).filter((event) => !event.deletedAt);
+  const teams = [...new Set(matches.flatMap((match) => (match.teams || []).map((team) => team?.id).filter(Boolean)))].filter((id) => !teamId || id === teamId);
   const rows = new Map();
   const ensure = (player) => {
     if (!rows.has(player.id)) {
-      const identity = data.players.find((candidate) => candidate.id === player.id);
+      const identity = players.find((candidate) => candidate.id === player.id);
       rows.set(player.id,       { id: player.id, name: identity?.name || player.name, photo: identity?.photo || null, archived: !!identity?.archived,
         matches: 0, innings: 0, runs: 0, balls: 0, dismissals: 0, fours: 0, sixes: 0, fifties: 0, hundreds: 0,
         bowlingInnings: 0, legalBalls: 0, conceded: 0, wickets: 0, dots: 0, maidens: 0,

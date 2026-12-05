@@ -8,6 +8,7 @@ import { getCurrentSessionAccount } from '../../../../lib/server/accountAuth';
 import { completedHistoryError } from '../../../../backend/completedHistory.js';
 import { appendedScoringEventError } from '../../../../backend/scoringHistory.js';
 import { reportOperationalEvent } from '../../../../backend/monitoring.js';
+import { ensureDailyTeamSnapshots, RANKING_TABLES } from '../../../../lib/server/rankingSnapshots';
 
 const ALLOWED_TABLES = new Set([
   'players',
@@ -359,6 +360,16 @@ export async function POST(req) {
     }
   }
 
+  if (applied.some((item) => RANKING_TABLES.includes(item.table))) {
+    await ensureDailyTeamSnapshots({ teamId: session.teamId, skipIfAllNull: true }).catch(
+      (error) => {
+        reportOperationalEvent('ranking_snapshot_sync_error', {
+          status: 'error',
+          code: error?.code || error?.name || 'unknown',
+        });
+      },
+    );
+  }
   if (rejected.length)
     reportOperationalEvent('sync_push_rejected', {
       status: 'rejected',

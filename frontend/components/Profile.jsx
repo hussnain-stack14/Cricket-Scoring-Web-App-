@@ -114,7 +114,10 @@ export default function Profile({ data, w, run, error, session }) {
     setLegacyTotalDays(null);
     setTrackingStart(null);
     setLegacyError(null);
-    fetchWithTimeout(`/api/ranking-history?playerId=${encodeURIComponent(id)}`)
+    fetchWithTimeout(`/api/ranking-history?playerId=${encodeURIComponent(id)}`, {
+      cache: 'no-store',
+      credentials: 'include',
+    })
       .then(async (response) => {
         if (!active) return null;
         if (response.status === 401) {

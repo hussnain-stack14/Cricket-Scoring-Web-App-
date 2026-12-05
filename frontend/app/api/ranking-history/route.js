@@ -4,60 +4,70 @@ import { connectDB } from '../../../lib/server/db';
 import { RankingSnapshot } from '../../../lib/server/models';
 import { getSessionOptions } from '../../../lib/server/session';
 import { getCurrentSessionAccount } from '../../../lib/server/accountAuth';
-import { no1Legacy, totalNo1Days } from '../../../lib/rankingHistory';
+import { ensureDailyTeamSnapshots } from '../../../lib/server/rankingSnapshots';
+import {
+  currentCategoryLeaders,
+  no1DaysByPlayer,
+  no1Legacy,
+  totalNo1Days,
+  utcSnapshotDate,
+} from '../../../lib/rankingHistory';
+import { reportOperationalEvent } from '../../../backend/monitoring.js';
+
+export const dynamic = 'force-dynamic';
+
+function noStoreJson(body, init = {}) {
+  return NextResponse.json(body, {
+    ...init,
+    headers: {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      ...init.headers,
+    },
+  });
+}
 
 export async function GET(request) {
   const response = NextResponse.json(null);
   const session = await getIronSession(request, response, getSessionOptions());
-  if (!session.teamId || !(await getCurrentSessionAccount(session)))
-    return NextResponse.json({ error: 'Sign in to view ranking history.' }, { status: 401 });
+  const account = session.teamId ? await getCurrentSessionAccount(session) : null;
+  if (!session.teamId || !account)
+    return noStoreJson({ error: 'Sign in to view ranking history.' }, { status: 401 });
+
   const searchParams = new URL(request.url).searchParams;
   const playerId = searchParams.get('playerId');
   const leadersOnly = searchParams.get('leaders') === '1';
   if (!leadersOnly && (!playerId || playerId.length > 100))
-    return NextResponse.json({ error: 'A valid player is required.' }, { status: 400 });
+    return noStoreJson({ error: 'A valid player is required.' }, { status: 400 });
 
   await connectDB();
+  const teamId = account.teamId;
+  await ensureDailyTeamSnapshots({ teamId, skipIfAllNull: true }).catch((error) => {
+    reportOperationalEvent('ranking_snapshot_read_error', {
+      status: 'error',
+      code: error?.code || error?.name || 'unknown',
+    });
+  });
+
   const snapshots = await RankingSnapshot.find(
-    { scope: 'team', teamId: session.teamId },
-    { _id: 0, category: 1, playerId: 1, snapshotDate: 1 },
+    { scope: 'team', teamId },
+    { _id: 0, scope: 1, teamId: 1, category: 1, playerId: 1, snapshotDate: 1 },
   )
     .sort({ snapshotDate: 1 })
     .lean();
+
+  const trackingStart = snapshots[0]?.snapshotDate || null;
   if (leadersOnly) {
-    const leaders = {};
-    const no1Days = {};
-    for (const snapshot of snapshots)
-      if (
-        !leaders[snapshot.category] ||
-        leaders[snapshot.category].snapshotDate < snapshot.snapshotDate
-      )
-        leaders[snapshot.category] = {
-          playerId: snapshot.playerId,
-          snapshotDate: snapshot.snapshotDate,
-        };
-    for (const playerId of [...new Set(snapshots.map((snapshot) => snapshot.playerId).filter(Boolean))]) {
-      no1Days[playerId] = {};
-      for (const entry of no1Legacy(snapshots, playerId))
-        no1Days[playerId][
-          entry.category === 'Batters'
-            ? 'battingPerformance'
-            : entry.category === 'Bowlers'
-              ? 'bowlingPerformance'
-              : 'allRounderRating'
-        ] = entry.totalDays > 0 ? entry.totalDays : 0;
-    }
-    return NextResponse.json({
+    return noStoreJson({
       scope: 'team',
-      trackingStart: snapshots[0]?.snapshotDate || null,
-      leaders,
-      no1Days,
+      trackingStart,
+      leaders: currentCategoryLeaders(snapshots, { teamId }),
+      no1Days: no1DaysByPlayer(snapshots, { teamId }),
     });
   }
-  return NextResponse.json({
+  return noStoreJson({
     scope: 'team',
-    trackingStart: snapshots[0]?.snapshotDate || null,
-    totalDays: totalNo1Days(snapshots, playerId),
-    legacy: no1Legacy(snapshots, playerId),
+    trackingStart,
+    totalDays: totalNo1Days(snapshots, playerId, { teamId }),
+    legacy: no1Legacy(snapshots, playerId, utcSnapshotDate(), { teamId }),
   });
 }
