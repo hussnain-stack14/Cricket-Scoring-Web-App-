@@ -209,6 +209,15 @@ export async function all(workspaceId) {
     ]),
   );
 }
+export async function activeLiveMatchCount() {
+  if (!db.isOpen()) await db.open();
+  const active = await db.appState.get('active-workspace');
+  if (!active?.workspaceId) return 0;
+  return db.matches
+    .where({ workspaceId: active.workspaceId })
+    .filter((match) => match.status === 'live' && !match.deletedAt)
+    .count();
+}
 export async function saveWorkspace(w) {
   must(await db.workspaces.get(w.id), 'Workspace missing.');
   await db.workspaces.put(w);

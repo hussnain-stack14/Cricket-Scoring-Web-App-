@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Dexie from 'dexie';
 import {
+  activeLiveMatchCount,
   db,
   createWorkspace,
   activateAccountWorkspace,
@@ -127,6 +128,28 @@ test('workspace isolation, transaction rollback, revisions, undo, backup and fin
   db.close();
   await db.open();
   assert.equal((await all(w.id)).matches.length, 1);
+  await db.delete();
+});
+
+test('active live match count handles missing and switched workspaces and a closed database', async () => {
+  await db.delete();
+  await db.open();
+  await db.matches.bulkPut([
+    { id: 'live-first', workspaceId: 'first', status: 'live' },
+    { id: 'live-second', workspaceId: 'second', status: 'live' },
+    { id: 'completed-second', workspaceId: 'second', status: 'completed' },
+    { id: 'deleted-live-second', workspaceId: 'second', status: 'live', deletedAt: 'deleted' },
+  ]);
+
+  assert.equal(await activeLiveMatchCount(), 0);
+  await db.appState.put({ id: 'active-workspace', workspaceId: 'first' });
+  assert.equal(await activeLiveMatchCount(), 1);
+  await db.appState.put({ id: 'active-workspace', workspaceId: 'second' });
+  assert.equal(await activeLiveMatchCount(), 1);
+
+  await db.close();
+  assert.equal(await activeLiveMatchCount(), 1);
+  assert.equal(db.isOpen(), true);
   await db.delete();
 });
 

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { PWA_INSTALL_EVENT } from './PwaInstallCapture';
-import { db } from '../lib/db';
+import { activeLiveMatchCount, db } from '../lib/db';
 
 function isStandalone() {
   return (
@@ -151,9 +151,7 @@ export function useOffline() {
   }, []);
 
   useEffect(() => {
-    const subscription = liveQuery(() =>
-      db.matches.filter((match) => match.status === 'live').count(),
-    ).subscribe({
+    const subscription = liveQuery(() => activeLiveMatchCount()).subscribe({
       next: (count) => {
         setLiveMatchCount(count);
         if (count === 0) {
@@ -532,11 +530,8 @@ export function useOffline() {
         registrationRef.current = reg;
         const waitingWorker = reg.waiting;
 
-        if (!db.isOpen()) await db.open();
         const hasLiveMatches = () =>
-          db.transaction('r', ...db.tables, async () =>
-            db.matches.filter((match) => match.status === 'live').count(),
-          );
+          db.transaction('r', db.appState, db.matches, () => activeLiveMatchCount());
         if (await hasLiveMatches()) {
           setUpdateBlocked(true);
           setUpdatePhase('waiting-live');

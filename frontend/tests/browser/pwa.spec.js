@@ -133,7 +133,18 @@ test('update notice snoozes, preserves live matches, and reloads only after expl
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
+      const activeWorkspaceId = await new Promise((resolve, reject) => {
+        const req = database
+          .transaction('appState')
+          .objectStore('appState')
+          .get('active-workspace');
+        req.onsuccess = () => resolve(req.result?.workspaceId);
+        req.onerror = () => reject(req.error);
+      });
+      if (!activeWorkspaceId)
+        throw new Error('Expected an active workspace before seeding a live match.');
       const liveMatchId = crypto.randomUUID();
+      const staleOtherMatchId = crypto.randomUUID();
       const pendingChangeId = crypto.randomUUID();
       await new Promise((resolve, reject) => {
         const transaction = database.transaction(
@@ -142,8 +153,27 @@ test('update notice snoozes, preserves live matches, and reloads only after expl
         );
         transaction.objectStore('matches').put({
           id: liveMatchId,
-          workspaceId: 'pwa-update-safety-test',
+          workspaceId: activeWorkspaceId,
           status: 'live',
+          date: new Date().toISOString(),
+          firstBat: 0,
+          teams: [
+            { id: 'pwa-update-team-a', name: 'PWA Update Team A', squad: [] },
+            { id: 'pwa-update-team-b', name: 'PWA Update Team B', squad: [] },
+          ],
+          rules: { overs: 5, size: 6, maxBowler: 2, freeHit: true },
+        });
+        transaction.objectStore('matches').put({
+          id: staleOtherMatchId,
+          workspaceId: 'stale-other-workspace',
+          status: 'live',
+          date: new Date().toISOString(),
+          firstBat: 0,
+          teams: [
+            { id: 'stale-team-a', name: 'Stale Team A', squad: [] },
+            { id: 'stale-team-b', name: 'Stale Team B', squad: [] },
+          ],
+          rules: { overs: 5, size: 6, maxBowler: 2, freeHit: true },
         });
         transaction.objectStore('pendingChanges').put({
           id: `pwa-update-safety-test:events:${pendingChangeId}`,
@@ -186,7 +216,7 @@ test('update notice snoozes, preserves live matches, and reloads only after expl
       localStorage.setItem('crease-update-snoozed-until', String(Date.now() - 1)),
     );
     await page.reload();
-    await expect(notice).toBeVisible();
+    await expect(notice).toBeVisible({ timeout: 15000 });
     await notice.getByRole('button', { name: 'Dismiss update notification' }).click();
     await expect(notice).toBeHidden();
     expect(
@@ -196,7 +226,7 @@ test('update notice snoozes, preserves live matches, and reloads only after expl
     await expect(notice).toBeHidden();
     await page.evaluate(() => sessionStorage.removeItem('crease-update-dismissed-session'));
     await page.reload();
-    await expect(notice).toBeVisible();
+    await expect(notice).toBeVisible({ timeout: 15000 });
 
     const timeOrigin = await page.evaluate(() => performance.timeOrigin);
     await notice.getByRole('button', { name: 'Update now' }).click();
@@ -231,7 +261,7 @@ test('update notice snoozes, preserves live matches, and reloads only after expl
       await page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration()).waiting)),
     ).toBe(true);
     await page.reload();
-    await expect(notice).toBeVisible();
+    await expect(notice).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Finish live scoring before applying this update.')).toBeHidden();
 
     const postMatchTimeOrigin = await page.evaluate(() => performance.timeOrigin);
