@@ -47,7 +47,8 @@ self.addEventListener('message', (event) => {
         .then((result) => event.ports[0]?.postMessage(result))
         .catch((error) => event.ports[0]?.postMessage({ ready: false, message: error.message })),
     );
-  if (event.data?.type === 'ACTIVATE') event.waitUntil(self.skipWaiting());
+  if (event.data?.type === 'ACTIVATE' || event.data?.type === 'SKIP_WAITING')
+    event.waitUntil(self.skipWaiting());
 });
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
