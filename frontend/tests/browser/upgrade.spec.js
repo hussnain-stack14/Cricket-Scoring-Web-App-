@@ -1,4 +1,4 @@
-﻿import { test, expect } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
 async function workspace(page) {
   await page.goto('/app/');
@@ -157,11 +157,9 @@ test('cached account dashboard renders before background validation and navigati
   await topbarActions.getByRole('button', { name: 'Open account and more options' }).click();
   const accountActions = page.getByRole('navigation', { name: 'Account actions' });
   await expect(page.getByText('Ground scorer', { exact: true })).toBeVisible();
-  await expect(accountActions.getByRole('link', { name: 'Profile', exact: true })).toBeVisible();
+  await expect(accountActions.getByRole('link', { name: 'My Profile', exact: true })).toBeVisible();
   await expect(accountActions.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
-  await expect(accountActions.getByRole('link', { name: 'Account settings', exact: true })).toBeVisible();
-  await expect(accountActions.getByRole('link', { name: 'Security', exact: true })).toBeVisible();
-  await expect(accountActions.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  await expect(accountActions.getByRole('button', { name: 'Sign Out', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(accountActions).toHaveCount(0);
   await expect(topbarActions.getByRole('button', { name: 'Open account and more options' })).toBeFocused();

@@ -175,6 +175,7 @@ export default function App({ screen }) {
   const [syncMeta, setSyncMeta] = useState(null);
   const [pendingSync, setPendingSync] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const [syncProgress, setSyncProgress] = useState(null);
   const [isOnline, setIsOnline] = useState(true);
   const [showStartupSplash, setShowStartupSplash] = useState(true);
   const [installCelebration, setInstallCelebration] = useState(false);
@@ -425,7 +426,10 @@ export default function App({ screen }) {
         validatedSession.current = checkedSession;
         setSession(checkedSession);
       }
-      const result = await sync(w.id, { session: checkedSession || undefined });
+      const result = await sync(w.id, {
+        session: checkedSession || undefined,
+        onProgress: setSyncProgress,
+      });
       if (result.status === 'unauthenticated') {
         if (result.session) {
           const nextWorkspace = await activateAccountWorkspace(
@@ -461,6 +465,7 @@ export default function App({ screen }) {
     } finally {
       syncBusy.current = false;
       setSyncing(false);
+      setSyncProgress(null);
     }
   }
   syncRef.current = syncNow;
@@ -1224,6 +1229,7 @@ export default function App({ screen }) {
                     lastSuccessfulSync={syncMeta?.lastSuccessfulSync}
                     syncError={syncMeta?.lastError}
                     syncing={syncing}
+                    syncProgress={syncProgress}
                     onSync={syncNow}
                   />
                 )}
@@ -1260,7 +1266,7 @@ export default function App({ screen }) {
                     className="update-notice"
                     data-closing={updateNoticeClosing || undefined}
                     role="region"
-                    aria-label="Crease update available"
+                    aria-label="New update available"
                     aria-live="polite"
                   >
                     <button
@@ -1272,7 +1278,7 @@ export default function App({ screen }) {
                     >
                       <X size={18} aria-hidden="true" />
                     </button>
-                    <strong>Crease update available</strong>
+                    <strong>New update available</strong>
                     <p>A new version is ready. Your match data is safe.</p>
                     {offline.updateBlocked ||
                     offline.liveMatchCount > 0 ||
@@ -1301,7 +1307,7 @@ export default function App({ screen }) {
                         disabled={offline.applyingUpdate || updateNoticeClosing}
                         onClick={() => closeUpdateNotice(offline.deferUpdate)}
                       >
-                        Maybe later
+                        Later
                       </button>
                     </div>
                   </aside>

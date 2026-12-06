@@ -114,6 +114,8 @@ const SyncRecordSchema = new mongoose.Schema(
 // Compound index for efficient per-team queries
 SyncRecordSchema.index({ teamId: 1, table: 1, recordId: 1 }, { unique: true });
 SyncRecordSchema.index({ teamId: 1, updatedAt: 1 });
+SyncRecordSchema.index({ teamId: 1, updatedAt: 1, table: 1, recordId: 1 });
+SyncRecordSchema.index({ teamId: 1, table: 1, 'data.matchId': 1, deletedAt: 1 });
 
 // ─── SyncLock ─────────────────────────────────────────────────────────────────
 // Enforces one active scoring device per match.

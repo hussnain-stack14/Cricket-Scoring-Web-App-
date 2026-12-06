@@ -292,7 +292,7 @@ test('ranking cards display No.1 duration for Batters, Bowlers, and All-Rounders
       const pill = card.querySelector('.ranking-current-no1').getBoundingClientRect();
       const pillCenter = (pill.left + pill.right) / 2;
       const headerCenter = (header.left + header.right) / 2;
-      const onSingleRow = card.getBoundingClientRect().width > 420;
+      const onSingleRow = card.getBoundingClientRect().width > 390;
       return {
         noOverlap: player.right <= primary.left + 1 && (!onSingleRow || (player.right <= pill.left + 1 && pill.right <= primary.left + 1)),
         withinHeader: pill.left >= header.left - 1 && pill.right <= header.right + 1,

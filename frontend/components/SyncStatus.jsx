@@ -64,6 +64,7 @@ function timestamp(value, fallback = 'Not synced yet') {
 export default function SyncStatus({
   status,
   pending = 0,
+  progress = null,
   lastSuccessfulSync,
   error,
   onSync,
@@ -161,8 +162,14 @@ export default function SyncStatus({
     <div className={`sync-status-bar sync-${key} ${compact ? 'sync-status-compact' : ''}`}>
       <Icon size={16} className={syncing || key === 'syncing' ? 'spin' : ''} />
       <span>{labels[key]}</span>
-      {pending > 0 && (
-        <small>{friendly ? `${pending} changes waiting` : `${pending} pending`}</small>
+      {syncing && progress?.total > 0 ? (
+        <small>
+          {progress.uploaded} of {progress.total} records uploaded
+        </small>
+      ) : (
+        pending > 0 && (
+          <small>{friendly ? `${pending} changes waiting` : `${pending} pending`}</small>
+        )
       )}
       {!compact && (
         <small>{friendly ? 'Available offline' : key === 'offline' ? 'Offline scoring ready' : 'Offline Ready'}</small>

@@ -13,7 +13,12 @@ const recordKey = (table, recordId) => `${table}:${recordId}`;
 const pendingKey = (workspaceId, table, recordId) => `${workspaceId}:${table}:${recordId}`;
 let sessionRequest;
 const syncJobs = new Map();
+const signedOutWorkspaces = new Set();
 const transientStatus = (status) => status === 408 || status === 429 || status >= 500;
+
+export function markWorkspaceSignedOut(workspaceId) {
+  if (workspaceId) signedOutWorkspaces.add(workspaceId);
+}
 const transientNetworkError = (error) =>
   error?.name === 'TimeoutError' || error?.name === 'TypeError';
 
@@ -140,7 +145,7 @@ function batches(items, size) {
   return result;
 }
 
-export async function pushChanges(workspaceId) {
+export async function pushChanges(workspaceId, { onProgress } = {}) {
   const meta = await getSyncMeta(workspaceId);
   if (!meta?.teamId)
     return { pushed: 0, rejected: [], error: 'This workspace is not linked to a team.' };
@@ -153,8 +158,13 @@ export async function pushChanges(workspaceId) {
   );
 
   let pushed = 0;
+  const total = pending.length;
+  onProgress?.({ phase: 'push', uploaded: 0, total });
   const rejected = [];
   for (const batch of batches(pending, MAX_BATCH)) {
+    if (signedOutWorkspaces.has(workspaceId)) {
+      return { pushed, rejected, error: 'Signed out.' };
+    }
     await updateSyncMeta(workspaceId, {
       syncStatus: 'syncing',
       lastUploadAttempt: new Date().toISOString(),
@@ -228,6 +238,7 @@ export async function pushChanges(workspaceId) {
         );
         if (conflictIndex !== -1) conflicts.splice(conflictIndex, 1);
         pushed++;
+        onProgress?.({ phase: 'push', uploaded: pushed, total });
       }
       for (const item of result.rejected) {
         const change = batch.find(
@@ -555,6 +566,9 @@ export async function resolveConflict(workspaceId, conflict, resolution) {
 }
 
 export function sync(workspaceId, options = {}) {
+  if (signedOutWorkspaces.has(workspaceId)) {
+    return Promise.resolve({ ok: false, status: 'unauthenticated', reason: 'signed-out' });
+  }
   if (syncJobs.has(workspaceId)) return syncJobs.get(workspaceId);
   const job = performSync(workspaceId, options).finally(() => {
     if (syncJobs.get(workspaceId) === job) syncJobs.delete(workspaceId);
@@ -562,7 +576,7 @@ export function sync(workspaceId, options = {}) {
   syncJobs.set(workspaceId, job);
   return job;
 }
-async function performSync(workspaceId, { signOutToken, session: knownSession } = {}) {
+async function performSync(workspaceId, { signOutToken, session: knownSession, onProgress } = {}) {
   const syncStartedAt = globalThis.performance?.now?.() ?? Date.now();
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     await updateSyncMeta(workspaceId, { syncStatus: 'offline' });
@@ -616,7 +630,7 @@ async function performSync(workspaceId, { signOutToken, session: knownSession } 
 
     await updateSyncMeta(workspaceId, { syncStatus: 'syncing', lastError: null });
     const pushStartedAt = globalThis.performance?.now?.() ?? Date.now();
-    const pushResult = await pushChanges(workspaceId);
+    const pushResult = await pushChanges(workspaceId, { onProgress });
     const pushFinishedAt = globalThis.performance?.now?.() ?? Date.now();
     const pullStartedAt = pushFinishedAt;
     const pullResult = pushResult.error ? { merged: 0 } : await pullChanges(workspaceId);
@@ -666,6 +680,7 @@ export async function logoutTeamSession(workspaceId) {
     method: 'POST',
     headers: meta?.teamId ? { 'X-Crease-Workspace': meta.teamId } : {},
     credentials: 'include',
+    keepalive: true,
   });
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));

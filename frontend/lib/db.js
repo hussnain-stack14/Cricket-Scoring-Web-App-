@@ -1082,6 +1082,23 @@ export async function preserveAccountWorkspaceAfterSignOut(workspaceId, signOutT
   });
 }
 
+/** Immediately clears client active-workspace auth state while preserving all local records and pending changes. */
+export async function signOutWorkspace(workspaceId) {
+  return db.transaction('rw', db.syncMeta, db.appState, async () => {
+    if (workspaceId) {
+      const meta = await db.syncMeta.get(workspaceId);
+      if (meta) {
+        const { signOutLock: _signOutLock, syncLock: _syncLock, ...rest } = meta;
+        await db.syncMeta.put(rest);
+      }
+    }
+    const active = await db.appState.get('active-workspace');
+    if (active && (!workspaceId || active.workspaceId === workspaceId)) {
+      await db.appState.delete(active.id);
+    }
+  });
+}
+
 // Preserve local snapshots and cloud tombstones; statistics use only active records.
 export async function deleteMatch(workspaceId, id) {
   return db.transaction(

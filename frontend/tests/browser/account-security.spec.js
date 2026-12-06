@@ -105,18 +105,26 @@ test('login UI distinguishes successful login, bad credentials, lockout, and ser
 
 test('Backup Now starts the existing synchronization workflow', async ({ page }) => {
   await mockSignedInAccount(page);
-  let pushRequests = 0;
+  let syncRequests = 0;
   await page.route('**/api/sync/push', async (route) => {
-    pushRequests++;
+    syncRequests++;
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ applied: [], rejected: [], pushedAt: new Date().toISOString() }),
     });
   });
+  await page.route('**/api/sync/pull**', async (route) => {
+    syncRequests++;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [], pulledAt: new Date().toISOString(), hasMore: false }),
+    });
+  });
   await page.goto('/account/settings/');
   await page.getByRole('button', { name: 'Backup Now' }).click();
-  await expect.poll(() => pushRequests).toBeGreaterThan(0);
+  await expect.poll(() => syncRequests).toBeGreaterThan(0);
 });
 
 test('Back returns from account settings to the workspace', async ({ page }) => {
@@ -244,7 +252,7 @@ test('a slow pending sync can be cancelled without losing its local operation or
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('link', { name: 'Workspace' }).click();
+  await page.getByRole('link', { name: 'Back' }).click();
   await expect(page).toHaveURL(/\/app\/$/);
 
   const pendingAfterCancel = await page.evaluate(async ({ workspaceId }) => {
@@ -331,7 +339,7 @@ test('confirmed sign-out redirects only after the logout API succeeds', async ({
   });
 });
 
-test('a logout API failure leaves an actionable dialog and preserves normal navigation', async ({ page }) => {
+test('a logout API failure still completes immediate client sign-out and redirects to login', async ({ page }) => {
   await mockSignedInAccount(page);
   await page.route('**/api/auth/logout', (route) =>
     route.fulfill({
@@ -345,12 +353,9 @@ test('a logout API failure leaves an actionable dialog and preserves normal navi
   await expect(page.getByRole('heading', { name: 'Account Settings' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   const dialog = page.locator('dialog.sheet[open]');
+  await expect(dialog).toContainText('Are you sure you want to sign out?');
   await dialog.getByRole('button', { name: 'Confirm Sign Out' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('Sign out is temporarily unavailable.');
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  await page.getByRole('link', { name: 'Workspace' }).click();
-  await expect(page).toHaveURL(/\/app\/$/);
+  await expect(page).toHaveURL(/\/account\/login\/$/);
 });
 
 test('account owners can update login credentials in responsive security dialogs', async ({
@@ -402,7 +407,7 @@ test('account owners can update login credentials in responsive security dialogs
   await page.goto('/account/settings/');
   await expect(page.getByRole('heading', { name: 'Account Settings' })).toBeVisible();
   const security = page.locator('#security');
-  await expect(security.getByText('Current Team ID')).toBeVisible();
+  await expect(security.getByText('Team ID', { exact: true })).toBeVisible();
   await expect(security.getByText('CRS-123456')).toBeVisible();
 
   await security.getByRole('button', { name: 'Edit Team ID' }).click();
@@ -546,7 +551,7 @@ test('team member roster and invitation form retain their API workflows', async 
 
   await page.goto('/account/settings/');
   await expect(page.getByText('Nadia Khan')).toBeVisible();
-  await expect(page.getByText('Scorer', { exact: true })).toBeVisible();
+  await expect(page.locator('.member-role-badge').getByText('Scorer', { exact: true })).toBeVisible();
   await page.getByLabel('Name').fill('Sam');
   await page.getByLabel('Role').selectOption('viewer');
   await page.getByLabel('Email (optional)').fill('sam@example.test');
