@@ -1287,6 +1287,18 @@ export default function App({ screen }) {
                         Finish live scoring before applying this update.
                       </small>
                     ) : null}
+                    {offline.applyingUpdate && (
+                      <>
+                        <div
+                          className="update-notice-progress"
+                          role="progressbar"
+                          aria-label="Installing new version"
+                        >
+                          <span />
+                        </div>
+                        <small className="update-notice-status">Installing new version...</small>
+                      </>
+                    )}
                     {offline.updateError && (
                       <p className="update-notice-error" role="alert">
                         {offline.updateError}
@@ -1299,7 +1311,11 @@ export default function App({ screen }) {
                         disabled={offline.applyingUpdate || updateNoticeClosing}
                         onClick={() => void offline.applyUpdate()}
                       >
-                        {offline.applyingUpdate ? 'Updating…' : 'Update now'}
+                        {offline.applyingUpdate
+                          ? 'Updating...'
+                          : offline.updateError
+                            ? 'Retry'
+                            : 'Update now'}
                       </button>
                       <button
                         className="button compact secondary"

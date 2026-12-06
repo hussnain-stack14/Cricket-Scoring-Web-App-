@@ -171,9 +171,9 @@ test('update notice snoozes, preserves live matches, and reloads only after expl
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.getRegistration('/')).update();
     });
-    const notice = page.getByRole('region', { name: 'Crease update available' });
+    const notice = page.getByRole('region', { name: 'New update available' });
     await expect(notice).toBeVisible({ timeout: 30000 });
-    await notice.getByRole('button', { name: 'Maybe later' }).click();
+    await notice.getByRole('button', { name: 'Later' }).click();
     await expect(notice).toBeHidden();
     expect(
       await page.evaluate(() => Number(localStorage.getItem('crease-update-snoozed-until'))),

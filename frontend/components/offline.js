@@ -569,6 +569,7 @@ export function useOffline() {
           const onControllerChange = () => {
             if (updateReloadStarted) return;
             updateReloadStarted = true;
+            setUpdate(false);
             setUpdatePhase('completed');
             finish();
             window.location.reload();
